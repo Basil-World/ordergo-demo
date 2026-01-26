@@ -1,0 +1,233 @@
+/**
+* Utility for printing receipts in thermal printer format
+*/
+
+interface PrintReceiptOptions {
+  content: string;
+  title?: string;
+}
+
+/**
+ * Opens a new window with the receipt content and triggers print dialog
+ */
+export function printReceipt({ content, title = "Receipt" }: PrintReceiptOptions): void {
+  const printWindow = window.open("", "_blank", "width=320,height=600");
+
+  if (!printWindow) {
+    alert("Please allow popups to print receipts");
+    return;
+  }
+
+  const styles = `
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 10px; /* Reduced font size for 55mm width */
+        width: 55mm;    /* Business card / 2-inch printer width */
+        padding: 2mm;
+        background: white;
+        color: black;
+      }
+      @media print {
+        @page {
+          size: 55mm auto; /* Set page width to 55mm, auto height */
+          margin: 0;
+        }
+        body {
+          width: 55mm;
+          padding: 2mm;
+        }
+      }
+    </style>
+  `;
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <title>${title}</title>
+        ${styles}
+      </head>
+      <body>
+        ${content}
+      </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+  printWindow.focus();
+
+  // Allow time for styles to apply and rendering to finish
+  // Increased delay for mobile devices
+  setTimeout(() => {
+    printWindow.print();
+    // Do not auto-close on mobile as it might kill the print process before it starts
+    // printWindow.close(); 
+  }, 500);
+}
+
+/**
+ * Generates HTML content for a receipt
+ */
+export function generateReceiptHTML(
+  order: {
+    _id: string;
+    totalAmount: number;
+    customerName?: string;
+    createdAt: number;
+    paidAt?: number;
+    items: string;
+  },
+  restaurant: {
+    name: string;
+    address: string;
+    phone?: string;
+    currency: string;
+    gstEnabled?: boolean;
+    gstPercentage?: number;
+    gstNumber?: string;
+  },
+  tableNumber: number
+): string {
+  const items = JSON.parse(order.items) as Array<{
+    itemId: string;
+    name: string;
+    price: number;
+    quantity: number;
+  }>;
+
+  const orderId = order._id.slice(-4).toUpperCase();
+  const orderDate = new Date(order.createdAt);
+
+  // Calculate GST (Additional / Exclusive)
+  const isGstEnabled = restaurant.gstEnabled ?? false;
+  const gstPercentage = isGstEnabled ? (restaurant.gstPercentage ?? 0) : 0;
+
+  // Total Amount from order is treated as Subtotal (Item Total)
+  const subtotal = order.totalAmount;
+
+  // Calculate GST Amount separately
+  const gstAmount = subtotal * (gstPercentage / 100);
+
+  // Final Total to Pay
+  const finalTotal = subtotal + gstAmount;
+
+  const currencySymbol = restaurant.currency === "INR" ? "₹" : "$";
+
+  const formatDate = (date: Date) => {
+    const day = date.getDate().toString().padStart(2, "0");
+    const month = (date.getMonth() + 1).toString().padStart(2, "0");
+    const year = date.getFullYear();
+    return `${day}/${month}/${year}`;
+  };
+
+  const formatTime = (date: Date) => {
+    let hours = date.getHours();
+    const minutes = date.getMinutes().toString().padStart(2, "0");
+    const ampm = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12;
+    hours = hours ? hours : 12;
+    return `${hours}:${minutes} ${ampm}`;
+  };
+
+  const itemsHTML = items.map(item => `
+    <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+      <span style="width: 25px;">${item.quantity}</span>
+      <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 5px;">${item.name}</span>
+      <span style="text-align: right; min-width: 60px;">${currencySymbol}${(item.price * item.quantity).toFixed(2)}</span>
+    </div>
+  `).join("");
+
+  return `
+    <div style="text-align: center; border-bottom: 2px dashed #000; padding-bottom: 10px; margin-bottom: 10px;">
+      <div style="font-size: 14px; font-weight: bold; text-transform: uppercase;">${restaurant.name}</div>
+      <div style="margin-top: 5px; font-size: 10px;">${restaurant.address}</div>
+      ${restaurant.phone ? `<div style="font-size: 10px;">Phone: ${restaurant.phone}</div>` : ""}
+      ${restaurant.gstEnabled && restaurant.gstNumber ? `<div style="margin-top: 2px; font-size: 10px;">GST: ${restaurant.gstNumber}</div>` : ""}
+    </div>
+
+    <div style="border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; font-size: 11px;">
+      <div style="display: flex; justify-content: space-between;">
+        <span>Order #${orderId}</span>
+        <span>Table: ${tableNumber}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; margin-top: 5px;">
+        <span>${formatDate(orderDate)}</span>
+        <span>${formatTime(orderDate)}</span>
+      </div>
+      ${order.customerName ? `<div style="margin-top: 5px;">Customer: ${order.customerName}</div>` : ""}
+    </div>
+
+    <div style="border-bottom: 1px solid #000; padding-bottom: 5px; margin-bottom: 5px; font-weight: bold; font-size: 11px;">
+      <div style="display: flex; justify-content: space-between;">
+        <span style="width: 25px;">Qty</span>
+        <span style="flex: 1;">Item</span>
+        <span style="text-align: right; min-width: 60px;">Amount</span>
+      </div>
+    </div>
+
+    <div style="border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; font-size: 11px;">
+      ${itemsHTML}
+    </div>
+
+    <div style="border-bottom: 2px dashed #000; padding-bottom: 10px; margin-bottom: 10px; font-size: 12px;">
+      <div style="display: flex; justify-content: space-between;">
+        <span>Subtotal</span>
+        <span>${currencySymbol}${subtotal.toFixed(2)}</span>
+      </div>
+      ${isGstEnabled && gstPercentage > 0 ? `
+        <div style="display: flex; justify-content: space-between; margin-top: 5px;">
+          <span>GST (${gstPercentage}%)</span>
+          <span>${currencySymbol}${gstAmount.toFixed(2)}</span>
+        </div>
+      ` : ""}
+      <div style="display: flex; justify-content: space-between; margin-top: 10px; font-weight: bold; font-size: 14px;">
+        <span>TOTAL</span>
+        <span>${currencySymbol}${finalTotal.toFixed(2)}</span>
+      </div>
+    </div>
+
+    ${order.paidAt ? `
+      <div style="text-align: center; margin-bottom: 10px; border-bottom: 1px dashed #000; padding-bottom: 10px; font-size: 11px;">
+        <strong>PAID</strong> ${formatDate(new Date(order.paidAt))} ${formatTime(new Date(order.paidAt))}
+      </div>
+    ` : ""}
+
+    <div style="text-align: center; font-size: 11px;">
+      <div style="font-weight: bold;">Thank you for dining!</div>
+      <div style="margin-top: 5px;">Please visit again</div>
+    </div>
+  `;
+}
+
+/**
+ * Prints a receipt for an order
+ */
+export function printOrderReceipt(
+  order: {
+    _id: string;
+    totalAmount: number;
+    customerName?: string;
+    createdAt: number;
+    paidAt?: number;
+    items: string;
+  },
+  restaurant: {
+    name: string;
+    address: string;
+    phone?: string;
+    currency: string;
+    gstEnabled?: boolean;
+    gstPercentage?: number;
+    gstNumber?: string;
+  },
+  tableNumber: number
+): void {
+  const content = generateReceiptHTML(order, restaurant, tableNumber);
+  printReceipt({ content, title: `Receipt #${order._id.slice(-4).toUpperCase()}` });
+}

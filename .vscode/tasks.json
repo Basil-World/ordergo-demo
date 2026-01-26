@@ -1,0 +1,55 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Next.js Dev Server",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["run", "dev"],
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": ".*Ready.*|.*Local:.*"
+        }
+      }
+    },
+    {
+      "label": "Open Browser",
+      "type": "shell",
+      "command": "start",
+      "args": ["http://localhost:3000"],
+      "dependsOn": ["Start Next.js Dev Server"]
+    },
+    {
+      "label": "Start Convex Dev",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["convex", "dev"],
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": ".*Convex.*running.*|.*ready.*"
+        }
+      },
+      "dependsOn": ["Open Browser"]
+    },
+    {
+      "label": "Start All Services",
+      "dependsOn": ["Start Next.js Dev Server", "Open Browser", "Start Convex Dev"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    }
+  ]
+}

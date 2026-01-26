@@ -1,0 +1,258 @@
+---
+trigger: always_on
+---
+
+## What is OrderGo?
+
+OrderGo is a modern restaurant management platform built with Next.js 16, Convex, and TypeScript. It provides comprehensive restaurant operations including:
+
+- **Admin Dashboard** (`/manage`) - for restaurant staff to manage orders, menus, tables, analytics, and operations
+- **QR Menu Experience** (`/qr`) - customer-facing ordering interface accessible via QR codes at tables
+- **Real-time Features** - Live order tracking, kitchen display, analytics dashboard
+- **Multi-role System** - Super admin, restaurant admin, staff, and kitchen roles
+- **Complete Management** - Menu management, table management, staff management, billing reports
+
+The application enables real-time restaurant operations with Convex providing the backend, Better Auth handling authentication, and a modern UI built with Tailwind CSS and shadcn/ui components.
+
+## Development Commands
+
+### Essential Commands
+```bash
+pnpm dev              # Start Next.js dev server with Turbopack + Convex
+pnpm build            # Production build
+pnpm start            # Serve production build
+pnpm lint             # Run ESLint
+```
+
+**IMPORTANT**: Always use `pnpm` (not `npm` or `yarn`) for all package management operations.
+
+## High-Level Architecture
+
+### Two-Interface System
+1. **Admin Dashboard** (`/manage/[restaurantId]/...`)
+   - Protected routes requiring authentication
+   - Restaurant-specific operations via dynamic `restaurantId` segments
+   - Real-time order management, menu editing, staff management
+
+2. **QR Menu** (`/qr/[restaurantId]/[tableId]`)
+   - Public customer-facing ordering interface
+   - Accessed via QR codes at restaurant tables
+   - No authentication required for placing orders
+
+### Backend (Convex)
+- Real-time database with queries/mutations/actions in `convex/functions/`
+- File-based routing: `convex/functions/restaurants.ts` → `api.functions.restaurants.functionName`
+- Schema defined in `convex/schema.ts` with 6 main collections
+- Auto-generated API and types in `convex/_generated/` (never edit manually)
+- Permission system enforced at function level
+- File storage for menu item images and restaurant logos
+- Real-time subscriptions for live updates
+
+### Authentication & Authorization
+- **Better Auth** integration with Google OAuth + email
+- Auth client: `src/lib/auth/auth-client.ts`
+- Auth server helpers: `src/lib/auth/auth-server.ts`
+- Auth route handler: `src/app/api/auth/[...all]/route.ts`
+- ConvexBetterAuthProvider bridges auth with Convex
+- Session management via cookies
+- Protected routes use server-side auth checks
+
+### Permission System (Three-Tier Hierarchy)
+
+1. **Super Admin** (hardcoded in `convex/functions/permissions.ts`)
+   - Emails: `noelmcv7@gmail.com`, `muhammedbasilpv@gmail.com`
+   - Full system access across all restaurants
+   - Can create/update/delete restaurants
+   - Bypasses all permission checks
+
+2. **Restaurant Admin**
+   - Assigned admin role for specific restaurant
+   - Can manage staff and tables for their restaurant
+   - Can perform all operations within their restaurant
+
+3. **Restaurant Staff**
+   - Assigned staff role for specific restaurant
+   - Can manage orders and menu items for their restaurant
+   - May have subrole: `waiter`, `kitchen`, or `cashier`
+   - Subroles determine UI access (e.g., kitchen only sees order status updates)
+
+4. **Kitchen Staff** (subrole)
+   - Can only update order statuses
+   - Sees simplified kitchen display interface
+   - Cannot access other management features
+
+5. **Cashier** (subrole)
+   - Can view billing and payment information
+   - Can mark orders as paid
+   - Access to billing reports
+
+**Critical**: Permission checks happen in Convex functions (not middleware). Use helper functions from `convex/functions/permissions.ts`:
+- `isSuperAdmin(email)` - checks if user is super admin
+- `getStaffRole(ctx, email, restaurantId)` - gets user role for restaurant
+- `requireAdmin(ctx, restaurantId)` - enforces admin access
+- `requireStaff(ctx, restaurantId)` - enforces staff access
+
+## Key Development Patterns
+
+### Convex Functions (New Syntax)
+Always use the new Convex function syntax with validators:
+
+```typescript
+import { query, mutation } from "./_generated/server";
+import { v } from "convex/values";
+
+export const getRestaurant = query({
+  args: { restaurantId: v.id("restaurants") },
+  returns: v.object({ name: v.string(), address: v.string() }),
+  handler: async (ctx, args) => {
+    const restaurant = await ctx.db.get(args.restaurantId);
+    if (!restaurant) throw new Error("Restaurant not found");
+    return restaurant;
+  },
+});
+
+export const updateRestaurant = mutation({
+  args: {
+    restaurantId: v.id("restaurants"),
+    name: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.restaurantId); // Permission check
+    await ctx.db.patch(args.restaurantId, { name: args.name });
+    return null;
+  },
+});
+```
+
+## Component Organization
+- **Shared components**: `src/components/` (used across multiple routes)
+- **Route-specific components**: `src/app/[route]/components/` (e.g., `src/app/manage/[restaurantId]/orders/components/`)
+- **shadcn/ui primitives**: `src/components/ui/` (generated, avoid manual edits unless necessary)
+- **UI preferences**: Never use emojis or gradients; always use icons (from Lucide React)
+- **Theme support**: Dark/light mode via next-themes
+- **Responsive design**: Mobile-first approach with Tailwind breakpoints
+- **Error boundaries**: Wrap components for better error handling
+- **Loading states**: Use Suspense boundaries and loading components
+
+### Client Components
+Client components using Convex hooks must include `"use client"` directive:
+
+```typescript
+"use client";
+
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+
+export function OrderList({ restaurantId }) {
+  const orders = useQuery(api.functions.orders.list, { restaurantId });
+  // ...
+}
+```
+
+### Type-Safe IDs
+Use `Id<"tableName">` from `convex/_generated/dataModel` for type-safe document IDs:
+
+```typescript
+import { Id } from "@/convex/_generated/dataModel";
+
+function processOrder(orderId: Id<"orders">) {
+  // Type-safe ID handling
+}
+```
+
+## Database Schema Overview
+
+Key collections (see `convex/schema.ts` for full details):
+
+- **restaurants**: Restaurant metadata (name, address, phone, currency, logo, GST settings)
+- **staff**: Staff members with email, role (admin/staff), optional subrole (waiter/kitchen/cashier), isActive flag
+- **menuCategories**: Menu categories with ordering per restaurant
+- **menuItems**: Menu items with price, description, type (veg/non-veg), availability, image storage
+- **tables**: Restaurant tables with number, label, status (active/inactive)
+- **orders**: Orders with 7-state workflow, timestamps for each transition, order numbers, customer info
+
+All collections have appropriate indexes for efficient querying:
+- `by_email` on staff for quick user lookup
+- `by_restaurant` on most collections for restaurant-scoped queries
+- `by_table` on orders for table-specific order lists
+- `by_restaurant_created` on orders for analytics and reporting
+
+## Critical Files Reference
+
+| File | Purpose |
+|------|---------|
+| `convex/schema.ts` | Database schema definitions |
+| `convex/functions/permissions.ts` | Role-based access control helpers |
+| `convex/auth.config.ts` | Better Auth configuration |
+| `src/lib/auth/auth-client.ts` | Client-side auth utilities |
+| `src/lib/auth/auth-server.ts` | Server-side auth utilities |
+| `src/app/ConvexClientProvider.tsx` | Convex + Auth provider wrapper |
+| `convex/_generated/*` | Auto-generated (NEVER EDIT) |
+| `AGENTS.md` | Detailed architecture documentation |
+| `.windsurf/rules/role-system.md` | Permission system details |
+| `.windsurf/rules/convex_rules.md` | Convex development best practices |
+| `GUIDE.md` | Complete architecture and development guide |
+| `src/app/(landing)/page.tsx` | Public landing page |
+| `src/app/qr/[restaurantId]/[tableId]/QRMenuClient.tsx` | Customer ordering interface |
+| `src/app/manage/[restaurantId]/dashboard/DashboardClient.tsx` | Admin dashboard with analytics |
+| `convex/functions/analytics.ts` | Analytics calculations for reports |
+
+## Environment Configuration
+
+Required environment variables:
+- **Client**: `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL`
+- **Convex** (`convex.env`): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SITE_URL`
+- **Local** (`.env.local`): Never commit secrets
+
+### Development Setup
+1. Clone repository
+2. Install dependencies: `pnpm install`
+3. Set up Convex: `npx convex dev`
+4. Seed database: `pnpm seed`
+5. Start development: `pnpm dev`
+
+### File Uploads
+- Images stored in Convex storage
+- Use `api.functions.storage.generateUploadUrl` to get upload URL
+- Store returned `storageId` in document references
+- Retrieve public URLs with `ctx.storage.getUrl(storageId)`
+
+## Order Status Workflow
+
+Orders progress through these states:
+1. `pending` - Customer placed order
+2. `preparing` - Kitchen is preparing
+3. `ready` - Order ready for serving
+4. `served` - Delivered to customer
+5. `paid` - Payment received
+6. `completed` - Order finalized
+7. `cancelled` - Order cancelled (exit state)
+
+Each transition stores a timestamp (`startedAt`, `preparingAt`, `readyAt`, `servedAt`, `paidAt`).
+
+## Key Features Implementation
+
+### QR Code Ordering Flow
+1. Customer scans QR code at table
+2. Opens `/qr/[restaurantId]/[tableId]`
+3. Browse menu by categories, search items
+4. Add items to cart with quantities
+5. Place order with optional customer name
+6. Receive order confirmation with tracking
+7. Kitchen staff see real-time order updates
+
+### Dashboard Analytics
+- Real-time order counts and revenue
+- Daily/weekly/monthly trends
+- Top selling items analysis
+- Table performance metrics
+- Average order value tracking
+
+### Menu Management
+- Category-based organization
+- Image upload for menu items
+- Veg/non-veg indicators
+- Availability toggle
+- Price management
+- Bulk operations support
