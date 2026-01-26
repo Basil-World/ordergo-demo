@@ -109,9 +109,7 @@ export default function SettingsPage() {
                             ref={ref}
                             checked={theme === "dark"}
                             onClick={(e) => toggleSwitchTheme(e as unknown as React.MouseEvent<HTMLButtonElement>)}
-                        />
-                    )}
-                    className="data-[state=checked]:bg-orange-500 data-[state=unchecked]:bg-orange-200 dark:data-[state=unchecked]:bg-white/10"
+                            className="data-[state=checked]:bg-orange-500 data-[state=unchecked]:bg-orange-200 dark:data-[state=unchecked]:bg-white/10"
                         />
                     )}
                 </div>
