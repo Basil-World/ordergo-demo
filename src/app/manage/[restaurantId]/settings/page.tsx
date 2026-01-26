@@ -88,10 +88,11 @@ export default function SettingsPage() {
                 {/* Appearance Card */}
                 <div
                     className="group bg-white/70 dark:bg-white/5 backdrop-blur-md border border-gray-100 dark:border-white/10 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all h-full flex items-center justify-between cursor-pointer"
-                    onClick={async (e) => {
+                    onClick={(e) => {
                         // Prevent double toggle if clicking directly on the switch
                         if ((e.target as HTMLElement).closest('[data-slot="switch"]')) return;
-                        toggleSwitchTheme(e as any);
+                        // Cast to any to satisfy the hook signature if it expects a specific event type
+                        toggleSwitchTheme(e as unknown as React.MouseEvent<HTMLDivElement>);
                     }}
                 >
                     <div className="flex items-center gap-4">
@@ -107,8 +108,10 @@ export default function SettingsPage() {
                         <Switch
                             ref={ref}
                             checked={theme === "dark"}
-                            onClick={toggleSwitchTheme}
-                            className="data-[state=checked]:bg-orange-500 data-[state=unchecked]:bg-orange-200 dark:data-[state=unchecked]:bg-white/10"
+                            onClick={(e) => toggleSwitchTheme(e as unknown as React.MouseEvent<HTMLButtonElement>)}
+                        />
+                    )}
+                    className="data-[state=checked]:bg-orange-500 data-[state=unchecked]:bg-orange-200 dark:data-[state=unchecked]:bg-white/10"
                         />
                     )}
                 </div>
