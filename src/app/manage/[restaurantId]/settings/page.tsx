@@ -91,8 +91,7 @@ export default function SettingsPage() {
                     onClick={(e) => {
                         // Prevent double toggle if clicking directly on the switch
                         if ((e.target as HTMLElement).closest('[data-slot="switch"]')) return;
-                        // Cast to any to satisfy the hook signature if it expects a specific event type
-                        toggleSwitchTheme(e as unknown as React.MouseEvent<HTMLDivElement>);
+                        toggleSwitchTheme();
                     }}
                 >
                     <div className="flex items-center gap-4">
@@ -108,7 +107,7 @@ export default function SettingsPage() {
                         <Switch
                             ref={ref}
                             checked={theme === "dark"}
-                            onClick={(e) => toggleSwitchTheme(e as unknown as React.MouseEvent<HTMLButtonElement>)}
+                            onClick={() => toggleSwitchTheme()}
                             className="data-[state=checked]:bg-orange-500 data-[state=unchecked]:bg-orange-200 dark:data-[state=unchecked]:bg-white/10"
                         />
                     )}
