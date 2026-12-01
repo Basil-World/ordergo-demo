@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useState } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -15,6 +14,9 @@ import { Id } from "@/../convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { authClient } from "@/lib/auth/auth-client";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { can, ROLE_LABELS } from "@/../convex/lib/roles";
+import { opsHref } from "@/lib/shop-nav";
 
 import {
   Sidebar,
@@ -37,7 +39,7 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
-  const [userRole, setUserRole] = useState<{ role: string; subrole: string | null } | null>(null);
+  const role = useShopRole(restaurantId);
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -50,11 +52,11 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
       label: "Dashboard",
       href: `/manage/${restaurantId}/dashboard`,
       icon: LayoutDashboard,
-      hidden: false,
+      hidden: !can(role, "dashboard"),
     },
     {
-      label: "Staff",
-      href: `/manage/${restaurantId}/orders`,
+      label: "Operations",
+      href: opsHref(restaurantId, role),
       icon: Users,
       hidden: false,
     },
@@ -88,7 +90,7 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
                   <span className="truncate font-semibold">
                     {restaurant?.name || "Loading..."}
                   </span>
-                  <span className="truncate text-xs">Admin Panel</span>
+                  <span className="truncate text-xs">{role ? ROLE_LABELS[role] : " "}</span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -123,7 +125,7 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
       </SidebarContent>
       <SidebarFooter>
         <div className="p-1">
-          <UserCard restaurantId={restaurantId} onRoleLoad={setUserRole} inSidebar={true} />
+          <UserCard restaurantId={restaurantId} inSidebar={true} />
         </div>
         <SidebarMenu>
           <SidebarMenuItem>

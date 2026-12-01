@@ -11,12 +11,24 @@ export default defineSchema({
     gstEnabled: v.optional(v.boolean()),
     gstPercentage: v.optional(v.number()),
     gstNumber: v.optional(v.string()),
-  }),
+    ownerEmail: v.optional(v.string()),
+    ownerName: v.optional(v.string()),
+  }).index("by_owner", ["ownerEmail"]),
 
   staff: defineTable({
     email: v.string(),
     restaurantId: v.id("restaurants"),
-    role: v.union(v.literal("admin"), v.literal("staff")),
+    role: v.union(
+      v.literal("manager"),
+      v.literal("cashier"),
+      v.literal("waiter"),
+      v.literal("kitchen"),
+      v.literal("cleaner"),
+      // Legacy values, rewritten by functions/manage/migrations:migrateStaffRoles
+      v.literal("admin"),
+      v.literal("staff")
+    ),
+    // Legacy: only set on pre-migration "staff" rows
     subrole: v.optional(v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"))),
     name: v.string(),
     isActive: v.optional(v.boolean()),
@@ -49,6 +61,8 @@ export default defineSchema({
     label: v.string(),
     restaurantId: v.id("restaurants"),
     status: v.union(v.literal("active"), v.literal("inactive")),
+    cleaningStatus: v.optional(v.union(v.literal("clean"), v.literal("needs_cleaning"))),
+    cleaningUpdatedAt: v.optional(v.number()),
   }).index("by_restaurant", ["restaurantId"]),
 
   orders: defineTable({

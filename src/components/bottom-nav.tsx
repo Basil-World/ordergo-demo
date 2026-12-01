@@ -5,6 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Id } from "@/../convex/_generated/dataModel";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { can } from "@/../convex/lib/roles";
+import { opsHref } from "@/lib/shop-nav";
 
 interface BottomNavProps {
   restaurantId: Id<"restaurants">;
@@ -15,20 +18,21 @@ interface BottomNavProps {
 
 export function BottomNav({ restaurantId }: BottomNavProps) {
   const pathname = usePathname();
+  const role = useShopRole(restaurantId);
 
   const isActive = (path: string, exact = false) => {
     return exact ? pathname === path : pathname.includes(path);
   };
 
   const isHomeActive = isActive(`/manage/${restaurantId}/dashboard`) || isActive(`/manage/${restaurantId}/analytics`);
-  const isStaffActive = isActive(`/manage/${restaurantId}/orders`) || isActive(`/manage/${restaurantId}/kitchen`) || isActive(`/manage/${restaurantId}/billing`) || isActive(`/manage/${restaurantId}/staff`);
+  const isStaffActive = isActive(`/manage/${restaurantId}/orders`) || isActive(`/manage/${restaurantId}/kitchen`) || isActive(`/manage/${restaurantId}/billing`) || isActive(`/manage/${restaurantId}/cleaning`) || isActive(`/manage/${restaurantId}/staff`);
   const isSettingsActive = isActive(`/manage/${restaurantId}/menu`) || isActive(`/manage/${restaurantId}/qr-codes`) || isActive(`/manage/${restaurantId}/contact`) || isActive(`/manage/${restaurantId}/settings`);
 
   const navItems = [
-    { href: `/manage/${restaurantId}/dashboard`, icon: LayoutGrid, active: isHomeActive },
-    { href: `/manage/${restaurantId}/orders`, icon: ChefHat, active: isStaffActive },
-    { href: `/manage/${restaurantId}/settings`, icon: Cog, active: isSettingsActive },
-  ];
+    { href: `/manage/${restaurantId}/dashboard`, icon: LayoutGrid, active: isHomeActive, hidden: !can(role, "dashboard") },
+    { href: opsHref(restaurantId, role), icon: ChefHat, active: isStaffActive, hidden: false },
+    { href: `/manage/${restaurantId}/settings`, icon: Cog, active: isSettingsActive, hidden: false },
+  ].filter((item) => !item.hidden);
 
   return (
     <div className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50">

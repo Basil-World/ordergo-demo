@@ -21,7 +21,7 @@ export const seedFoodStoryInternal = internalMutation({
       adminEmail: "admin@foodstory.com",
       adminName: "Food Story Admin",
       staff: [
-        { email: "basheerstc129@gmail.com", name: "Basheer", role: "admin" as const },
+        { email: "basheerstc129@gmail.com", name: "Basheer", role: "manager" as const },
       ],
       categories: [
         {
@@ -143,16 +143,10 @@ export const seedFoodStoryInternal = internalMutation({
       address: restaurantData.address,
       phone: restaurantData.phone,
       currency: restaurantData.currency,
+      ownerEmail: restaurantData.adminEmail,
+      ownerName: restaurantData.adminName,
     });
     restaurantCreated = true;
-
-    await ctx.db.insert("staff", {
-      email: restaurantData.adminEmail,
-      name: restaurantData.adminName,
-      restaurantId,
-      role: "admin",
-    });
-    staffCreated++;
 
     for (const staffMember of restaurantData.staff) {
       await ctx.db.insert("staff", {

@@ -22,8 +22,8 @@ export const seedInternal = internalMutation({
         adminEmail: "admin@koco.com",
         adminName: "Koco Admin",
         staff: [  
-          { email: "noelgeorgi24bcd23@iiitkottayam.ac.in", name: "Noel -staff", role: "staff" as const },
-          { email: "lorem.ipsum.dummy.dev@gmail.com", name: "lorem -admin", role: "admin" as const },
+          { email: "noelgeorgi24bcd23@iiitkottayam.ac.in", name: "Noel -staff", role: "waiter" as const },
+          { email: "lorem.ipsum.dummy.dev@gmail.com", name: "lorem -manager", role: "manager" as const },
         ],
         categories: [
           {
@@ -74,8 +74,8 @@ export const seedInternal = internalMutation({
         adminEmail: "admin@kfc.com",
         adminName: "KFC Admin",
         staff: [
-          { email: "chef@kfc.com", name: "Chef Giuseppe", role: "staff" as const },
-          { email: "waiter1@kfc.com", name: "Alessandro", role: "staff" as const },
+          { email: "chef@kfc.com", name: "Chef Giuseppe", role: "kitchen" as const },
+          { email: "waiter1@kfc.com", name: "Alessandro", role: "waiter" as const },
         ],
         categories: [
           {
@@ -126,8 +126,8 @@ export const seedInternal = internalMutation({
         adminEmail: "admin@dominos.com",
         adminName: "Domino's Admin",
         staff: [
-          { email: "chef@dominos.com", name: "Chef Zhang", role: "staff" as const },
-          { email: "manager@dominos.com", name: "Manager Chen", role: "admin" as const },
+          { email: "chef@dominos.com", name: "Chef Zhang", role: "kitchen" as const },
+          { email: "manager@dominos.com", name: "Manager Chen", role: "manager" as const },
         ],
         categories: [
           {
@@ -177,8 +177,8 @@ export const seedInternal = internalMutation({
         adminEmail: "admin@mcdonalds.com",
         adminName: "McDonald's Admin",
         staff: [
-          { email: "chef@mcdonalds.com", name: "Chef Mike", role: "staff" as const },
-          { email: "cashier@mcdonalds.com", name: "Sarah", role: "staff" as const },
+          { email: "chef@mcdonalds.com", name: "Chef Mike", role: "kitchen" as const },
+          { email: "cashier@mcdonalds.com", name: "Sarah", role: "cashier" as const },
         ],
         categories: [
           {
@@ -226,16 +226,10 @@ export const seedInternal = internalMutation({
         address: restaurantData.address,
         phone: restaurantData.phone,
         currency: restaurantData.currency,
+        ownerEmail: restaurantData.adminEmail,
+        ownerName: restaurantData.adminName,
       });
       restaurantsCreated++;
-
-      await ctx.db.insert("staff", {
-        email: restaurantData.adminEmail,
-        name: restaurantData.adminName,
-        restaurantId,
-        role: "admin",
-      });
-      staffCreated++;
 
       for (const staffMember of restaurantData.staff) {
         await ctx.db.insert("staff", {

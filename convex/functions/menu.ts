@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
-import { requireStaff } from "./permissions";
+import { requireCapability } from "./permissions";
 
 // Categories
 export const createCategory = mutation({
@@ -11,7 +11,7 @@ export const createCategory = mutation({
   },
   returns: v.id("menuCategories"),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "menu");
     return await ctx.db.insert("menuCategories", {
       name: args.name,
       restaurantId: args.restaurantId,
@@ -47,7 +47,7 @@ export const updateCategory = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "menu");
     await ctx.db.patch(args.categoryId, { name: args.name });
   },
 });
@@ -59,7 +59,7 @@ export const deleteCategory = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "menu");
 
     // Delete all items in this category first
     const items = await ctx.db
@@ -94,7 +94,7 @@ export const createItem = mutation({
   },
   returns: v.id("menuItems"),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "menu");
     return await ctx.db.insert("menuItems", {
       restaurantId: args.restaurantId,
       categoryId: args.categoryId,
@@ -124,7 +124,7 @@ export const updateItem = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "menu");
 
     const { itemId, restaurantId, ...updates } = args;
 
@@ -146,7 +146,7 @@ export const deleteItem = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "menu");
     const item = await ctx.db.get(args.itemId);
     if (item?.imageStorageId) {
       await ctx.storage.delete(item.imageStorageId);

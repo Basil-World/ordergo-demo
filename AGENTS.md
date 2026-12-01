@@ -9,7 +9,7 @@ OrderGo is a modern restaurant management platform built with Next.js 16, Convex
 - **Admin Dashboard** (`/manage`) - for restaurant staff to manage orders, menus, tables, analytics, and operations
 - **QR Menu Experience** (`/qr`) - customer-facing ordering interface accessible via QR codes at tables
 - **Real-time Features** - Live order tracking, kitchen display, analytics dashboard
-- **Multi-role System** - Super admin, restaurant admin, staff, and kitchen roles
+- **Multi-role System** - Super admin, owner, manager, cashier, waiter, kitchen and cleaner roles
 - **Complete Management** - Menu management, table management, staff management, billing reports
 
 The application enables real-time restaurant operations with Convex providing the backend, Better Auth handling authentication, and a modern UI built with Tailwind CSS and shadcn/ui components.
@@ -57,40 +57,44 @@ pnpm lint             # Run ESLint
 - Session management via cookies
 - Protected routes use server-side auth checks
 
-### Permission System (Three-Tier Hierarchy)
+### Permission System (Role Hierarchy)
 
-1. **Super Admin** (hardcoded in `convex/functions/permissions.ts`)
-   - Emails: `noelmcv7@gmail.com`, `muhammedbasilpv@gmail.com`
-   - Full system access across all restaurants
-   - Can create/update/delete restaurants
-   - Bypasses all permission checks
+```
+super admin (dev)
+  owner                 owns one or more shops (restaurants.ownerEmail)
+    shop
+      manager           runs one shop
+        cashier / waiter / kitchen / cleaner
+```
 
-2. **Restaurant Admin**
-   - Assigned admin role for specific restaurant
-   - Can manage staff and tables for their restaurant
-   - Can perform all operations within their restaurant
+| Role | Scope | Can do |
+| --- | --- | --- |
+| Super admin | everything | create/edit/delete shops, assign owners; hardcoded in `super-admin.ts` |
+| Owner | every shop whose `ownerEmail` matches | everything in those shops; the only role (besides super admin) that adds/edits/removes managers |
+| Manager | one shop (staff row, role `manager`) | dashboard, analytics, menu, tables/QR codes, settings, all order actions, billing, cleaning; manages non-manager staff |
+| Cashier | one shop | billing: mark paid / undo paid |
+| Waiter | one shop | waiter order board: accept, serve, complete, cancel |
+| Kitchen | one shop | kitchen display: preparing -> ready |
+| Cleaner | one shop | cleaning board: mark tables clean / flag for cleaning |
 
-3. **Restaurant Staff**
-   - Assigned staff role for specific restaurant
-   - Can manage orders and menu items for their restaurant
-   - May have subrole: `waiter`, `kitchen`, or `cashier`
-   - Subroles determine UI access (e.g., kitchen only sees order status updates)
+The rules live in **`convex/lib/roles.ts`**, shared by Convex and the UI:
+- `can(role, capability)` - capability map (dashboard, orders, kitchen, billing, cleaning, menu, tables, staff, settings)
+- `canManageRole(actor, target)` - managers cannot manage managers
+- `canSetOrderStatus(role, status)` - which order statuses each role may set
+- `homePage(role)` / `PAGE_CAPABILITY` - landing page per role and route guard map
 
-4. **Kitchen Staff** (subrole)
-   - Can only update order statuses
-   - Sees simplified kitchen display interface
-   - Cannot access other management features
+**Critical**: Permission checks happen in Convex functions. Use helpers from `convex/functions/permissions.ts`:
+- `getAccessRole(ctx, email, restaurantId)` - resolves super_admin > owner > staff role (inactive staff get no access)
+- `requireShopMember(ctx, restaurantId)` - any role in the shop
+- `requireCapability(ctx, restaurantId, ...caps)` - caller needs one of the capabilities
+- `requireCanManageRole(ctx, restaurantId, targetRole)` - staff management
+- `requireSuperAdmin(ctx)`
 
-5. **Cashier** (subrole)
-   - Can view billing and payment information
-   - Can mark orders as paid
-   - Access to billing reports
+In the UI, `useShopRole(restaurantId)` returns the caller's role, and `RoleGate` (in `manage/[restaurantId]/layout.tsx`) redirects each role to its home page when it opens a page it cannot use.
 
-**Critical**: Permission checks happen in Convex functions (not middleware). Use helper functions from `convex/functions/permissions.ts`:
-- `isSuperAdmin(email)` - checks if user is super admin
-- `getStaffRole(ctx, email, restaurantId)` - gets user role for restaurant
-- `requireAdmin(ctx, restaurantId)` - enforces admin access
-- `requireStaff(ctx, restaurantId)` - enforces staff access
+Paying an order (`markOrderPaid` or status `paid`) flags its table `needs_cleaning` for the cleaner board.
+
+Legacy staff rows (`admin`, `staff` + `subrole`) are read as manager / subrole (waiter if none) until `npx convex run functions/manage/migrations:migrateStaffRoles` rewrites them.
 
 ## Key Development Patterns
 
@@ -165,11 +169,11 @@ function processOrder(orderId: Id<"orders">) {
 
 Key collections (see `convex/schema.ts` for full details):
 
-- **restaurants**: Restaurant metadata (name, address, phone, currency, logo, GST settings)
-- **staff**: Staff members with email, role (admin/staff), optional subrole (waiter/kitchen/cashier), isActive flag
+- **restaurants**: Restaurant metadata (name, address, phone, currency, logo, GST settings, ownerEmail/ownerName)
+- **staff**: Staff members with email, role (manager/cashier/waiter/kitchen/cleaner), isActive flag (inactive = no access)
 - **menuCategories**: Menu categories with ordering per restaurant
 - **menuItems**: Menu items with price, description, type (veg/non-veg), availability, image storage
-- **tables**: Restaurant tables with number, label, status (active/inactive)
+- **tables**: Restaurant tables with number, label, status (active/inactive), cleaningStatus (clean/needs_cleaning)
 - **orders**: Orders with 7-state workflow, timestamps for each transition, order numbers, customer info
 
 All collections have appropriate indexes for efficient querying:

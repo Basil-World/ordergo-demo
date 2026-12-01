@@ -48,13 +48,15 @@ import UserCard from "@/components/UserCard";
 import { SUPER_ADMINS } from "../../../super-admin";
 
 import { ImageUploadInput } from "@/components/image-upload-input";
+import { ROLE_LABELS } from "@/../convex/lib/roles";
+import { homeHref } from "@/lib/shop-nav";
 
 const createRestaurantSchema = z.object({
     name: z.string().min(2, "Name must be at least 2 characters"),
     address: z.string().min(5, "Address must be at least 5 characters"),
     currency: z.string().min(2, "Currency code required"),
-    adminEmail: z.string().email("Invalid email"),
-    adminName: z.string().min(2, "Admin name required"),
+    ownerEmail: z.string().email("Invalid email"),
+    ownerName: z.string().min(2, "Owner name required"),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
 });
 
@@ -67,6 +69,8 @@ const editRestaurantSchema = z.object({
     name: z.string().min(2, "Name must be at least 2 characters"),
     address: z.string().min(5, "Address must be at least 5 characters"),
     currency: z.string().min(2, "Currency code required"),
+    ownerEmail: z.string().email("Invalid email").or(z.literal("")),
+    ownerName: z.string(),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
 });
 
@@ -83,8 +87,8 @@ export default function AdminDashboard() {
             name: "",
             address: "",
             currency: "INR",
-            adminEmail: "",
-            adminName: "",
+            ownerEmail: "",
+            ownerName: "",
             logoStorageId: undefined,
         },
     });
@@ -126,7 +130,7 @@ export default function AdminDashboard() {
                                 <DialogHeader>
                                     <DialogTitle>Create Restaurant</DialogTitle>
                                     <DialogDescription>
-                                        Add a new restaurant and assign an initial admin.
+                                        Add a new shop and assign its owner. The owner then appoints managers.
                                     </DialogDescription>
                                 </DialogHeader>
                                 <Form {...form}>
@@ -189,10 +193,10 @@ export default function AdminDashboard() {
                                         <div className="grid grid-cols-2 gap-4">
                                             <FormField
                                                 control={form.control}
-                                                name="adminName"
+                                                name="ownerName"
                                                 render={({ field }) => (
                                                     <FormItem>
-                                                        <FormLabel>Admin Name</FormLabel>
+                                                        <FormLabel>Owner Name</FormLabel>
                                                         <FormControl>
                                                             <Input placeholder="John Doe" {...field} />
                                                         </FormControl>
@@ -202,12 +206,12 @@ export default function AdminDashboard() {
                                             />
                                             <FormField
                                                 control={form.control}
-                                                name="adminEmail"
+                                                name="ownerEmail"
                                                 render={({ field }) => (
                                                     <FormItem>
-                                                        <FormLabel>Admin Email</FormLabel>
+                                                        <FormLabel>Owner Email</FormLabel>
                                                         <FormControl>
-                                                            <Input placeholder="admin@example.com" {...field} />
+                                                            <Input placeholder="owner@example.com" {...field} />
                                                         </FormControl>
                                                         <FormMessage />
                                                     </FormItem>
@@ -268,6 +272,8 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             name: restaurant.name,
             address: restaurant.address,
             currency: restaurant.currency,
+            ownerEmail: restaurant.ownerEmail ?? "",
+            ownerName: restaurant.ownerName ?? "",
             logoStorageId: restaurant.logoStorageId,
         },
     });
@@ -279,6 +285,8 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 name: values.name,
                 address: values.address,
                 currency: values.currency,
+                ownerEmail: values.ownerEmail,
+                ownerName: values.ownerName,
                 logoStorageId: values.logoStorageId,
             });
             handleSuccess("Restaurant updated successfully");
@@ -300,7 +308,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
 
     return (
         <Card className="hover:bg-muted/50 transition-colors relative group overflow-hidden">
-            <Link href={`/manage/${restaurant._id}/dashboard`} className="absolute inset-0 z-0" />
+            <Link href={homeHref(restaurant._id, restaurant.myRole)} className="absolute inset-0 z-0" />
             {isSuperAdmin && (
                 <div className="absolute top-3 right-3 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
@@ -314,6 +322,8 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                         name: restaurant.name,
                                         address: restaurant.address,
                                         currency: restaurant.currency,
+                                        ownerEmail: restaurant.ownerEmail ?? "",
+                                        ownerName: restaurant.ownerName ?? "",
                                         logoStorageId: restaurant.logoStorageId,
                                     });
                                 }}
@@ -382,6 +392,34 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                                 <FormLabel>Currency</FormLabel>
                                                 <FormControl>
                                                     <Input placeholder="INR" {...field} />
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <FormField
+                                            control={editForm.control}
+                                            name="ownerName"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Owner Name</FormLabel>
+                                                    <FormControl>
+                                                        <Input placeholder="John Doe" {...field} />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={editForm.control}
+                                            name="ownerEmail"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Owner Email</FormLabel>
+                                                    <FormControl>
+                                                        <Input placeholder="owner@example.com" {...field} />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
                                                 </FormControl>
                                                 <FormMessage />
                                             </FormItem>
@@ -445,31 +483,35 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                     <CardDescription>{restaurant.address}</CardDescription>
                 </div>
             </CardHeader>
-            <CardContent className="relative z-10 pointer-events-none">
+            <CardContent className="relative z-10 pointer-events-none text-sm text-muted-foreground space-y-1">
+                <p>Owner: {restaurant.ownerName || restaurant.ownerEmail || "Not assigned"}</p>
+                <p>Your role: {ROLE_LABELS[restaurant.myRole as keyof typeof ROLE_LABELS]}</p>
             </CardContent>
             <CardFooter className="relative z-10 flex justify-end items-center gap-2 min-w-0">
+                {(isSuperAdmin || restaurant.myRole === "owner") && (
                 <Dialog open={isManageAdminsOpen} onOpenChange={setIsManageAdminsOpen}>
                     <DialogTrigger asChild>
                         <Button variant="outline" size="sm" onClick={(e) => e.stopPropagation()} className="shrink-0 bg-background/80 backdrop-blur-sm">
                             <Users className="h-4 w-4 md:mr-2" />
-                            <span className="hidden md:inline">Manage Admins</span>
+                            <span className="hidden md:inline">Managers</span>
                         </Button>
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-125" onClick={(e) => e.stopPropagation()}>
                         <DialogHeader>
-                            <DialogTitle>Manage Admins - {restaurant.name}</DialogTitle>
-                            <DialogDescription>View and manage administrators for this restaurant.</DialogDescription>
+                            <DialogTitle>Managers - {restaurant.name}</DialogTitle>
+                            <DialogDescription>Managers run this shop and manage its cashiers, waiters, kitchen and cleaning staff.</DialogDescription>
                         </DialogHeader>
                         <ManageAdminsList restaurantId={restaurant._id} />
                     </DialogContent>
                 </Dialog>
+                )}
             </CardFooter>
         </Card>
     );
 }
 
 function ManageAdminsList({ restaurantId }: { restaurantId: Id<"restaurants"> }) {
-    const admins = useQuery(api.functions.staff.list, { restaurantId, role: "admin" });
+    const admins = useQuery(api.functions.staff.list, { restaurantId, role: "manager" });
     const addStaff = useMutation(api.functions.staff.add);
     const removeStaff = useMutation(api.functions.staff.remove);
     const [isAdding, setIsAdding] = useState(false);
@@ -485,20 +527,20 @@ function ManageAdminsList({ restaurantId }: { restaurantId: Id<"restaurants"> })
                 restaurantId,
                 email: values.email,
                 name: values.name,
-                role: "admin"
+                role: "manager"
             });
-            handleSuccess("Admin added");
+            handleSuccess("Manager added");
             setIsAdding(false);
             form.reset();
         } catch (e: any) {
-            handleError(e, "Failed to add admin");
+            handleError(e, "Failed to add manager");
         }
     };
 
     const handleRemove = async (staffId: Id<"staff">) => {
-        if (confirm("Remove this admin?")) {
+        if (confirm("Remove this manager?")) {
             await removeStaff({ restaurantId, staffId });
-            handleSuccess("Admin removed");
+            handleSuccess("Manager removed");
         }
     };
 
@@ -507,7 +549,7 @@ function ManageAdminsList({ restaurantId }: { restaurantId: Id<"restaurants"> })
             {!isAdding ? (
                 <div className="flex justify-end">
                     <Button size="sm" onClick={() => setIsAdding(true)}>
-                        <Plus className="mr-2 h-4 w-4" /> Add Admin
+                        <Plus className="mr-2 h-4 w-4" /> Add Manager
                     </Button>
                 </div>
             ) : (
@@ -549,7 +591,7 @@ function ManageAdminsList({ restaurantId }: { restaurantId: Id<"restaurants"> })
                         <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
                     </div>
                 ) : admins.length === 0 ? (
-                    <p className="text-center text-muted-foreground text-sm">No additional admins found.</p>
+                    <p className="text-center text-muted-foreground text-sm">No managers yet.</p>
                 ) : (
                     <div className="space-y-2">
                         {admins.map(admin => (
