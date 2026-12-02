@@ -35,3 +35,32 @@ Open follow-ups (not started):
 - Open a PR from `chore/upgrade-deps` into `main` once sign-in works.
 
 First task: get me through the Convex deploy and confirm Google sign-in works end to end.
+
+## Convex setup on a new machine
+
+The Convex CLI reads `.env.local`, not `noel.env`. Logging in (`npx convex login`) opens a browser, so the user runs it themselves.
+
+Path A — the user can log into the Convex account that owns the existing deployment (keeps all data):
+
+```
+pnpm install
+cp noel.env .env.local
+npx convex login
+npx convex dev
+```
+
+Path B — fresh Convex project under a new account (empty database):
+
+```
+pnpm install
+npx convex login
+npx convex dev --configure=new      # creates the project and writes .env.local
+npx convex env set SITE_URL http://localhost:3000
+npx convex env set BETTER_AUTH_SECRET <run: openssl rand -base64 32>
+npx convex env set GOOGLE_CLIENT_ID <from Google Cloud console>
+npx convex env set GOOGLE_CLIENT_SECRET <from Google Cloud console>
+```
+
+Then add `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local` (same as `NEXT_PUBLIC_CONVEX_URL` but ending in `.convex.site`). In the Google Cloud console OAuth client, add the authorized redirect URI `http://localhost:3000/api/auth/callback/google`. Make sure the user's email is in `super-admin.ts`, then sign in and create a shop on `/manage`.
+
+Both paths: keep `npx convex dev` running in one terminal, run `pnpm dev` in another, then `npx convex run functions/manage/migrations:migrateStaffRoles` (Path A only matters; harmless on B).
