@@ -17,16 +17,11 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         session: {
             expiresIn: 60 * 60 * 24 * 7, // 7 days
             updateAge: 60 * 60 * 24, // 1 day - update expiration every day when used
-            cookieCache: {
-                enabled: true,
-                maxAge: 5 * 60 * 60, // 5 hours
-            },
         },
-        socialProviders: {
-            google: {
-                clientId: process.env.GOOGLE_CLIENT_ID!,
-                clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-            },
+        // Google OAuth is switched off for now; sign-in uses the demo
+        // email/password accounts in convex/lib/demoAccounts.ts.
+        emailAndPassword: {
+            enabled: true,
         },
         plugins: [
             convex({ authConfig }),

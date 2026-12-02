@@ -69,7 +69,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-xl font-semibold">Multi-Role Access</h3>
               <p className="text-muted-foreground">
-                Dedicated views for Admins, Staff, and Kitchen. Secure role-based access control via Google Auth.
+                Dedicated views for Admins, Staff, and Kitchen. Secure role-based access control for every staff role.
               </p>
             </div>
           </div>

@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as functions_analytics from "../functions/analytics.js";
 import type * as functions_manage_cleanup_images from "../functions/manage/cleanup_images.js";
+import type * as functions_manage_demo from "../functions/manage/demo.js";
 import type * as functions_manage_migrations from "../functions/manage/migrations.js";
 import type * as functions_manage_reset from "../functions/manage/reset.js";
 import type * as functions_manage_restraunts_foodstory from "../functions/manage/restraunts/foodstory.js";
@@ -24,6 +25,7 @@ import type * as functions_staff from "../functions/staff.js";
 import type * as functions_storage from "../functions/storage.js";
 import type * as functions_tables from "../functions/tables.js";
 import type * as http from "../http.js";
+import type * as lib_demoAccounts from "../lib/demoAccounts.js";
 import type * as lib_roles from "../lib/roles.js";
 
 import type {
@@ -36,6 +38,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   "functions/analytics": typeof functions_analytics;
   "functions/manage/cleanup_images": typeof functions_manage_cleanup_images;
+  "functions/manage/demo": typeof functions_manage_demo;
   "functions/manage/migrations": typeof functions_manage_migrations;
   "functions/manage/reset": typeof functions_manage_reset;
   "functions/manage/restraunts/foodstory": typeof functions_manage_restraunts_foodstory;
@@ -49,6 +52,7 @@ declare const fullApi: ApiFromModules<{
   "functions/storage": typeof functions_storage;
   "functions/tables": typeof functions_tables;
   http: typeof http;
+  "lib/demoAccounts": typeof lib_demoAccounts;
   "lib/roles": typeof lib_roles;
 }>;
 
