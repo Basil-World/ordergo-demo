@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
-import { getUser } from "./permissions";
+import { requireCapability } from "./permissions";
 
 type OrderItem = {
   itemId: string;
@@ -36,7 +36,7 @@ export const getAnalytics = query({
     peakHours: v.array(v.object({ hour: v.string(), count: v.number(), rank: v.number() })),
   }),
   handler: async (ctx, args) => {
-    const user = await getUser(ctx);
+    await requireCapability(ctx, args.restaurantId, "dashboard");
 
     // Fetch restaurant to determine timezone based on currency
     const restaurant = await ctx.db.get(args.restaurantId);

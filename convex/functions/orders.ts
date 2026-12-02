@@ -1,6 +1,15 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
-import { requireStaff } from "./permissions";
+import { mutation, query, MutationCtx } from "../_generated/server";
+import { Id } from "../_generated/dataModel";
+import { requireCapability, requireShopMember } from "./permissions";
+import { canSetOrderStatus } from "../lib/roles";
+
+// After payment the guests leave, so the table needs cleaning.
+async function flagTableForCleaning(ctx: MutationCtx, tableId: Id<"tables">) {
+  const table = await ctx.db.get(tableId);
+  if (!table) return;
+  await ctx.db.patch(tableId, { cleaningStatus: "needs_cleaning", cleaningUpdatedAt: Date.now() });
+}
 
 export const create = mutation({
   args: {
@@ -73,7 +82,7 @@ export const list = query({
   args: { restaurantId: v.id("restaurants") },
   returns: v.array(orderValidator),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "orders", "kitchen", "billing");
     return await ctx.db
       .query("orders")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
@@ -98,7 +107,14 @@ export const updateStatus = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    const { role } = await requireShopMember(ctx, args.restaurantId);
+    if (!canSetOrderStatus(role, args.status)) {
+      throw new Error(`Permission denied: your role cannot set orders to "${args.status}"`);
+    }
+    const order = await ctx.db.get(args.orderId);
+    if (!order || order.restaurantId !== args.restaurantId) {
+      throw new Error("Order not found");
+    }
     const now = Date.now();
     const timestamps: Record<string, number> = {};
 
@@ -116,6 +132,10 @@ export const updateStatus = mutation({
     }
 
     await ctx.db.patch(args.orderId, { status: args.status, ...timestamps });
+    if (args.status === "paid") {
+      await flagTableForCleaning(ctx, order.tableId);
+    }
+    return null;
   },
 });
 
@@ -167,7 +187,7 @@ export const listCompleted = query({
   },
   returns: v.array(orderWithTableValidator),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "billing");
 
     let orders = await ctx.db
       .query("orders")
@@ -216,7 +236,7 @@ export const getOrdersForBilling = query({
   },
   returns: v.array(orderWithTableValidator),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireCapability(ctx, args.restaurantId, "billing");
 
     const now = new Date();
     let startDate = 0;
@@ -292,10 +312,12 @@ export const markOrderPaid = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Only verify user exists, strictly checking permissions might be good but let's assume valid user from context
-    // Ideally we pass restaurantId to verify staff, but simplified here
-    const now = Date.now();
-    await ctx.db.patch(args.orderId, { status: "paid", paidAt: now });
+    const order = await ctx.db.get(args.orderId);
+    if (!order) throw new Error("Order not found");
+    await requireCapability(ctx, order.restaurantId, "billing");
+
+    await ctx.db.patch(args.orderId, { status: "paid", paidAt: Date.now() });
+    await flagTableForCleaning(ctx, order.tableId);
     return null;
   },
 });
@@ -306,6 +328,10 @@ export const undoOrderPaid = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (!order) throw new Error("Order not found");
+    await requireCapability(ctx, order.restaurantId, "billing");
+
     await ctx.db.patch(args.orderId, { status: "completed" });
     return null;
   },

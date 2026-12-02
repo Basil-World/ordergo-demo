@@ -12,6 +12,7 @@ import { useRestaurantStore } from "@/lib/stores/restaurant-store";
 import { Loader2 } from "lucide-react";
 
 import { BottomNav } from "@/components/bottom-nav";
+import { RoleGate } from "@/components/role-gate";
 
 // ... existing imports
 
@@ -73,7 +74,7 @@ function LayoutContent({
           </div>
         </header>
         <div className="flex flex-1 flex-col p-4 pt-8 pb-20 md:pb-4">
-          {children}
+          <RoleGate restaurantId={restaurantId}>{children}</RoleGate>
         </div>
         <BottomNav restaurantId={restaurantId} />
       </SidebarInset>

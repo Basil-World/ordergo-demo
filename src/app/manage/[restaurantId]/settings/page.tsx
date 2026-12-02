@@ -14,6 +14,8 @@ import { Switch } from "@/components/ui/switch";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useModeAnimation, ThemeAnimationType } from "react-theme-switch-animation";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { can, type Capability } from "@/../convex/lib/roles";
 
 export default function SettingsPage() {
     const params = useParams();
@@ -34,24 +36,28 @@ export default function SettingsPage() {
     }, []);
 
     const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
+    const role = useShopRole(restaurantId);
 
-    const menuItems = [
+    const menuItems: { title: string; icon: typeof Phone; href: string; gradient: string; capability?: Capability }[] = [
         {
             title: "Menu Management",
             icon: UtensilsCrossed,
             href: `/manage/${restaurantId}/menu`,
+            capability: "menu",
             gradient: "from-rose-500 to-red-500", // Changed to Red/Rose
         },
         {
             title: "Staff Management",
             icon: Users,
             href: `/manage/${restaurantId}/staff`,
+            capability: "staff",
             gradient: "from-violet-500 to-purple-500", // Changed to Purple/Violet
         },
         {
             title: "QR Codes",
             icon: QrCode,
             href: `/manage/${restaurantId}/qr-codes`,
+            capability: "tables",
             gradient: "from-blue-500 to-cyan-500",
         },
         {
@@ -70,7 +76,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {menuItems.map((item) => (
+                {menuItems.filter((item) => !item.capability || can(role, item.capability)).map((item) => (
                     <Link key={item.href} href={item.href}>
                         <div className="group bg-white/70 dark:bg-white/5 backdrop-blur-md border border-gray-100 dark:border-white/10 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer h-full">
                             <div className="flex items-center gap-4">

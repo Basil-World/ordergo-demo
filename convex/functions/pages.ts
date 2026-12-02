@@ -1,5 +1,7 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
+import { requireCapability } from "./permissions";
+import { tableValidator } from "./tables";
 
 type OrderItem = {
     itemId: string;
@@ -30,6 +32,7 @@ export const getDashboardData = query({
         }),
     }),
     handler: async (ctx, args) => {
+        await requireCapability(ctx, args.restaurantId, "dashboard");
         const now = Date.now();
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -210,15 +213,6 @@ const orderValidator = v.object({
     tableLabel: v.string(),
 });
 
-const tableValidator = v.object({
-    _id: v.id("tables"),
-    _creationTime: v.number(),
-    number: v.number(),
-    label: v.string(),
-    restaurantId: v.id("restaurants"),
-    status: v.union(v.literal("active"), v.literal("inactive")),
-});
-
 const restaurantValidator = v.object({
     _id: v.id("restaurants"),
     _creationTime: v.number(),
@@ -231,6 +225,8 @@ const restaurantValidator = v.object({
     gstEnabled: v.optional(v.boolean()),
     gstPercentage: v.optional(v.number()),
     gstNumber: v.optional(v.string()),
+    ownerEmail: v.optional(v.string()),
+    ownerName: v.optional(v.string()),
 });
 
 export const getOrdersPageData = query({
@@ -241,6 +237,7 @@ export const getOrdersPageData = query({
         tables: v.array(tableValidator),
     }),
     handler: async (ctx, args) => {
+        await requireCapability(ctx, args.restaurantId, "orders", "kitchen", "billing");
         // Parallel fetch all data
         const [orders, restaurant, tables] = await Promise.all([
             ctx.db.query("orders")
@@ -291,6 +288,7 @@ export const getBillingPageData = query({
         tables: v.array(tableValidator),
     }),
     handler: async (ctx, args) => {
+        await requireCapability(ctx, args.restaurantId, "billing");
         // Parallel fetch base data
         const [restaurant, tables] = await Promise.all([
             ctx.db.get(args.restaurantId),

@@ -1,20 +1,60 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
-import { requireAdmin, requireStaff, getUser, getStaffRole } from "./permissions";
+import { Doc } from "../_generated/dataModel";
+import {
+  getUser,
+  getAccessRole,
+  requireCapability,
+  requireCanManageRole,
+  requireShopMember,
+} from "./permissions";
+import { normalizeStaffRole } from "../lib/roles";
 
+export const shopRoleValidator = v.union(
+  v.literal("manager"),
+  v.literal("cashier"),
+  v.literal("waiter"),
+  v.literal("kitchen"),
+  v.literal("cleaner")
+);
+
+export const accessRoleValidator = v.union(
+  v.literal("super_admin"),
+  v.literal("owner"),
+  shopRoleValidator
+);
+
+const staffMemberValidator = v.object({
+  _id: v.id("staff"),
+  _creationTime: v.number(),
+  email: v.string(),
+  restaurantId: v.id("restaurants"),
+  role: shopRoleValidator,
+  name: v.string(),
+  isActive: v.optional(v.boolean()),
+});
+
+function toStaffMember(s: Doc<"staff">) {
+  return {
+    _id: s._id,
+    _creationTime: s._creationTime,
+    email: s.email,
+    restaurantId: s.restaurantId,
+    role: normalizeStaffRole(s.role, s.subrole),
+    name: s.name,
+    isActive: s.isActive,
+  };
+}
+
+// The caller's role in this restaurant, or null if they have no access.
 export const myRole = query({
   args: { restaurantId: v.id("restaurants") },
-  returns: v.union(
-    v.object({
-      role: v.union(v.literal("admin"), v.literal("staff")),
-      subrole: v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"), v.null()),
-    }),
-    v.null()
-  ),
+  returns: v.union(v.object({ role: accessRoleValidator }), v.null()),
   handler: async (ctx, args) => {
     const user = await getUser(ctx);
     if (!user?.email) return null;
-    return await getStaffRole(ctx, user.email, args.restaurantId);
+    const role = await getAccessRole(ctx, user.email, args.restaurantId);
+    return role ? { role } : null;
   },
 });
 
@@ -23,13 +63,12 @@ export const add = mutation({
     restaurantId: v.id("restaurants"),
     email: v.string(),
     name: v.string(),
-    role: v.union(v.literal("admin"), v.literal("staff")),
-    subrole: v.optional(v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"))),
+    role: shopRoleValidator,
     isActive: v.optional(v.boolean()),
   },
   returns: v.id("staff"),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.restaurantId);
+    await requireCanManageRole(ctx, args.restaurantId, args.role);
 
     const existing = await ctx.db
       .query("staff")
@@ -46,8 +85,7 @@ export const add = mutation({
       name: args.name,
       restaurantId: args.restaurantId,
       role: args.role,
-      subrole: args.subrole,
-      isActive: args.isActive ?? true, // Default to active
+      isActive: args.isActive ?? true,
     });
   },
 });
@@ -59,59 +97,31 @@ export const remove = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.restaurantId);
+    const staff = await ctx.db.get(args.staffId);
+    if (!staff || staff.restaurantId !== args.restaurantId) {
+      throw new Error("Staff not found");
+    }
+    await requireCanManageRole(ctx, args.restaurantId, normalizeStaffRole(staff.role, staff.subrole));
     await ctx.db.delete(args.staffId);
+    return null;
   },
 });
 
 export const list = query({
   args: {
     restaurantId: v.id("restaurants"),
-    role: v.optional(v.union(v.literal("admin"), v.literal("staff"))),
+    role: v.optional(shopRoleValidator),
   },
-  returns: v.array(v.object({
-    _id: v.id("staff"),
-    _creationTime: v.number(),
-    email: v.string(),
-    restaurantId: v.id("restaurants"),
-    role: v.union(v.literal("admin"), v.literal("staff")),
-    subrole: v.optional(v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"))),
-    name: v.string(),
-    isActive: v.optional(v.boolean()),
-  })),
+  returns: v.array(staffMemberValidator),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.restaurantId);
-    let staffQuery = ctx.db
-      .query("staff")
-      .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId));
-
-    // Filter by role if specified
-    if (args.role) {
-      return await staffQuery.filter((q) => q.eq(q.field("role"), args.role)).collect();
-    }
-    return await staffQuery.collect();
-  },
-});
-
-export const listAdmins = query({
-  args: { restaurantId: v.id("restaurants") },
-  returns: v.array(v.object({
-    _id: v.id("staff"),
-    _creationTime: v.number(),
-    email: v.string(),
-    restaurantId: v.id("restaurants"),
-    role: v.union(v.literal("admin"), v.literal("staff")),
-    subrole: v.optional(v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"))),
-    name: v.string(),
-    isActive: v.optional(v.boolean()),
-  })),
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.restaurantId);
-    return await ctx.db
+    await requireCapability(ctx, args.restaurantId, "staff");
+    const staff = await ctx.db
       .query("staff")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
-      .filter((q) => q.eq(q.field("role"), "admin"))
       .collect();
+
+    const members = staff.map(toStaffMember);
+    return args.role ? members.filter((m) => m.role === args.role) : members;
   },
 });
 
@@ -120,25 +130,28 @@ export const update = mutation({
     restaurantId: v.id("restaurants"),
     staffId: v.id("staff"),
     name: v.string(),
-    role: v.union(v.literal("admin"), v.literal("staff")),
-    subrole: v.optional(v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"))),
+    role: shopRoleValidator,
     isActive: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.restaurantId);
-
     const staff = await ctx.db.get(args.staffId);
     if (!staff || staff.restaurantId !== args.restaurantId) {
       throw new Error("Staff not found");
     }
 
+    // Must be allowed to manage both the current and the new role,
+    // so a manager can neither edit a manager nor promote someone to manager.
+    await requireCanManageRole(ctx, args.restaurantId, normalizeStaffRole(staff.role, staff.subrole));
+    await requireCanManageRole(ctx, args.restaurantId, args.role);
+
     await ctx.db.patch(args.staffId, {
       name: args.name,
       role: args.role,
-      subrole: args.role === "staff" ? args.subrole : undefined,
+      subrole: undefined,
       isActive: args.isActive,
     });
+    return null;
   },
 });
 
@@ -146,7 +159,7 @@ export const count = query({
   args: { restaurantId: v.id("restaurants") },
   returns: v.number(),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.restaurantId);
+    await requireShopMember(ctx, args.restaurantId);
     const staff = await ctx.db
       .query("staff")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))

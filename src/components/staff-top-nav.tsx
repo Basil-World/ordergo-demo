@@ -4,31 +4,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Id } from "@/../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { opsPagesFor } from "@/lib/shop-nav";
 
 interface StaffTopNavProps {
     restaurantId: Id<"restaurants">;
 }
 
-import { Users } from "lucide-react";
-
 export function StaffTopNav({ restaurantId }: StaffTopNavProps) {
     const pathname = usePathname();
+    const role = useShopRole(restaurantId);
 
-    const tabs = [
-        {
-            label: "Waiter",
-            href: `/manage/${restaurantId}/orders`,
-        },
-        {
-            label: "Kitchen",
-            href: `/manage/${restaurantId}/kitchen`,
-        },
-        {
-            label: "Billing",
-            href: `/manage/${restaurantId}/billing`,
-        },
-    ];
+    const tabs = opsPagesFor(role).map((page) => ({
+        label: page.label,
+        href: `/manage/${restaurantId}/${page.segment}`,
+    }));
 
     return (
         <div className="flex flex-col gap-4 mb-6">
@@ -36,6 +26,7 @@ export function StaffTopNav({ restaurantId }: StaffTopNavProps) {
                 <h1 className="text-2xl font-bold tracking-tight md:hidden">Staff Panel</h1>
             </div>
 
+            {tabs.length > 1 && (
             <div className="flex p-1.5 bg-white/80 dark:bg-white/5 backdrop-blur-md border border-gray-100 dark:border-white/10 rounded-full overflow-x-auto no-scrollbar shadow-sm">
                 {tabs.map((tab) => {
                     const isActive = pathname.startsWith(tab.href);
@@ -55,6 +46,7 @@ export function StaffTopNav({ restaurantId }: StaffTopNavProps) {
                     );
                 })}
             </div>
+            )}
         </div>
     );
 }

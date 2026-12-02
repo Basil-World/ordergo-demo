@@ -35,12 +35,13 @@ import { Badge } from "@/components/ui/badge";
 import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Switch } from "@/components/ui/switch";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { canManageRole, ROLE_LABELS, SHOP_ROLES, type ShopRole } from "@/../convex/lib/roles";
 
 const staffSchema = z.object({
   name: z.string().min(2, "Name required"),
   email: z.string().email("Invalid email"),
-  role: z.enum(["admin", "staff"]),
-  subrole: z.enum(["waiter", "kitchen", "cashier"]).optional(),
+  role: z.enum(SHOP_ROLES),
   isActive: z.boolean().optional(),
 });
 
@@ -49,6 +50,9 @@ export default function StaffPage() {
   const restaurantId = params.restaurantId as Id<"restaurants">;
 
   const staff = useQuery(api.functions.staff.list, { restaurantId });
+  const myRole = useShopRole(restaurantId);
+  // Managers handle cashier/waiter/kitchen/cleaner; only owners appoint managers.
+  const assignableRoles = SHOP_ROLES.filter((r) => canManageRole(myRole, r));
   const addStaff = useMutation(api.functions.staff.add);
   const removeStaff = useMutation(api.functions.staff.remove);
   const updateStaff = useMutation(api.functions.staff.update);
@@ -62,8 +66,7 @@ export default function StaffPage() {
     defaultValues: {
       name: "",
       email: "",
-      role: "staff",
-      subrole: undefined,
+      role: "waiter",
       isActive: true,
     },
   });
@@ -73,8 +76,7 @@ export default function StaffPage() {
     defaultValues: {
       name: "",
       email: "",
-      role: "staff",
-      subrole: undefined,
+      role: "waiter",
       isActive: true,
     },
   });
@@ -86,7 +88,6 @@ export default function StaffPage() {
         name: values.name,
         email: values.email,
         role: values.role,
-        subrole: values.role === "staff" ? values.subrole : undefined,
         isActive: true,
       });
       toast.success("Staff member added");
@@ -98,12 +99,15 @@ export default function StaffPage() {
   };
 
   const handleEdit = (member: any) => {
+    if (!canManageRole(myRole, member.role)) {
+      toast.info("Only the owner can change managers");
+      return;
+    }
     setEditingStaff(member);
     editForm.reset({
       name: member.name,
       email: member.email,
       role: member.role,
-      subrole: member.subrole || undefined,
       isActive: member.isActive ?? true,
     });
     setIsEditDialogOpen(true);
@@ -117,7 +121,6 @@ export default function StaffPage() {
         staffId: editingStaff._id,
         name: values.name,
         role: values.role,
-        subrole: values.role === "staff" ? values.subrole : undefined,
         isActive: values.isActive,
       });
       toast.success("Staff member updated");
@@ -137,8 +140,8 @@ export default function StaffPage() {
         toast.success("Staff removed");
         setIsEditDialogOpen(false);
         setEditingStaff(null);
-      } catch (e) {
-        toast.error("Failed to remove staff");
+      } catch (e: any) {
+        toast.error(e?.message || "Failed to remove staff");
       }
     }
   };
@@ -209,38 +212,15 @@ export default function StaffPage() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent className="bg-white/95 dark:bg-black/95 backdrop-blur-xl border-gray-200 dark:border-white/10 rounded-xl">
-                          <SelectItem value="staff">Staff</SelectItem>
-                          <SelectItem value="admin">Admin</SelectItem>
+                          {assignableRoles.map((r) => (
+                            <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-                {form.watch("role") === "staff" && (
-                  <FormField
-                    control={form.control}
-                    name="subrole"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Type</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || ""}>
-                          <FormControl>
-                            <SelectTrigger className="bg-white/50 dark:bg-white/5 border-gray-200 dark:border-white/10 rounded-xl backdrop-blur-md focus:ring-orange-500">
-                              <SelectValue placeholder="Select type" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="bg-white/95 dark:bg-black/95 backdrop-blur-xl border-gray-200 dark:border-white/10 rounded-xl">
-                            <SelectItem value="waiter">Waiter</SelectItem>
-                            <SelectItem value="kitchen">Kitchen</SelectItem>
-                            <SelectItem value="cashier">Cashier</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
                 <DialogFooter className="mt-4">
                   <Button type="submit" className="w-full rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white hover:opacity-90 transition font-medium">Add Member</Button>
                 </DialogFooter>
@@ -263,8 +243,8 @@ export default function StaffPage() {
                 <span className="text-sm text-gray-500 dark:text-gray-400">{member.email}</span>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${member.role === 'admin' ? 'bg-gradient-to-br from-orange-500 to-amber-500 text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300'}`}>
-                  {member.role === 'admin' ? 'Admin' : member.subrole ? member.subrole.charAt(0).toUpperCase() + member.subrole.slice(1) : 'Staff'}
+                <span className={`px-3 py-1 rounded-full text-xs font-medium ${member.role === 'manager' ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300'}`}>
+                  {ROLE_LABELS[member.role as ShopRole]}
                 </span>
                 <div
                   className={`w-3 h-3 rounded-full ${(member.isActive ?? true) ? "bg-green-500" : "bg-gray-300"}`}
@@ -340,38 +320,15 @@ export default function StaffPage() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent className="bg-white/95 dark:bg-black/95 backdrop-blur-xl border-gray-200 dark:border-white/10 rounded-xl">
-                        <SelectItem value="staff">Staff</SelectItem>
-                        <SelectItem value="admin">Admin</SelectItem>
+                        {assignableRoles.map((r) => (
+                          <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              {editForm.watch("role") === "staff" && (
-                <FormField
-                  control={editForm.control}
-                  name="subrole"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Type</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value || ""}>
-                        <FormControl>
-                          <SelectTrigger className="bg-white/50 dark:bg-white/5 border-gray-200 dark:border-white/10 rounded-xl backdrop-blur-md focus:ring-orange-500">
-                            <SelectValue placeholder="Select type" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent className="bg-white/95 dark:bg-black/95 backdrop-blur-xl border-gray-200 dark:border-white/10 rounded-xl">
-                          <SelectItem value="waiter">Waiter</SelectItem>
-                          <SelectItem value="kitchen">Kitchen</SelectItem>
-                          <SelectItem value="cashier">Cashier</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
 
               <FormField
                 control={editForm.control}

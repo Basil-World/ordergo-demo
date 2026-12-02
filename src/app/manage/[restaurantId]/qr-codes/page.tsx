@@ -4,7 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
 import { useParams, useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -27,8 +27,8 @@ import { Label } from "@/components/ui/label";
 import { Plus, Printer, ExternalLink, QrCode, Trash2, Phone, User } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
-import { authClient } from "@/lib/auth/auth-client";
-import { SUPER_ADMINS } from "@/../super-admin";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { can } from "@/../convex/lib/roles";
 
 export default function QRCodesPage() {
   const params = useParams();
@@ -45,20 +45,11 @@ export default function QRCodesPage() {
   const [tableLabel, setTableLabel] = useState("");
   const [selectedTable, setSelectedTable] = useState<any>(null);
   const [tableToDelete, setTableToDelete] = useState<any>(null);
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const role = useShopRole(restaurantId);
 
-  useEffect(() => {
-    const checkSuperAdmin = async () => {
-      const { data } = await authClient.getSession();
-      if (data?.user?.email && SUPER_ADMINS.includes(data.user.email)) {
-        setIsSuperAdmin(true);
-      }
-    };
-    checkSuperAdmin();
-  }, []);
-
-  // Can delete if super admin only
-  const canDelete = isSuperAdmin;
+  // Managers and above can add and delete tables
+  const canManageTables = can(role, "tables");
+  const canDelete = canManageTables;
 
   const handleCreateTable = async () => {
     try {
@@ -101,7 +92,7 @@ export default function QRCodesPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">QR Codes</h1>
-        {isSuperAdmin ? (
+        {canManageTables ? (
           <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
             <DialogTrigger asChild>
               <Button className="rounded-full px-5 bg-black dark:bg-white text-white dark:text-black hover:opacity-90 transition">

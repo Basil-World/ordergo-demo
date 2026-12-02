@@ -21,6 +21,8 @@ import { printOrderReceipt } from "@/lib/print-receipt";
 import { toast } from "sonner";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import BillingSettingsDialog from "./BillingSettingsDialog";
+import { useShopRole } from "@/hooks/use-shop-role";
+import { can } from "@/../convex/lib/roles";
 import { useEffect } from "react";
 
 type DateRange = "today" | "yesterday" | "week" | "month" | "all";
@@ -28,6 +30,7 @@ type DateRange = "today" | "yesterday" | "week" | "month" | "all";
 export default function BillingPage() {
   const params = useParams();
   const restaurantId = params.restaurantId as Id<"restaurants">;
+  const role = useShopRole(restaurantId);
 
   const [dateRange, setDateRange] = useState<DateRange>("all");
   const [filter, setFilter] = useState("unpaid");
@@ -149,7 +152,7 @@ export default function BillingPage() {
         </div>
 
         <div className="ml-auto">
-          <BillingSettingsDialog restaurant={restaurant} />
+          {can(role, "settings") && <BillingSettingsDialog restaurant={restaurant} />}
         </div>
       </div>
 
