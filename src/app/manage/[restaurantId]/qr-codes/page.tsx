@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/back-button";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
@@ -91,7 +92,10 @@ export default function QRCodesPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">QR Codes</h1>
+        <div className="flex items-center gap-3">
+          <BackButton href={`/manage/${restaurantId}/settings`} />
+          <h1 className="text-3xl font-bold tracking-tight">QR Codes</h1>
+        </div>
         {canManageTables ? (
           <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
             <DialogTrigger asChild>
@@ -159,9 +163,9 @@ export default function QRCodesPage() {
             </Button>
             <Button onClick={() => {
               setIsContactDialogOpen(false);
-              router.push(`/manage/${restaurantId}/contact`);
+              router.push(`/manage/${restaurantId}/support`);
             }}>
-              View Contact Page
+              View Help &amp; Support
             </Button>
           </DialogFooter>
         </DialogContent>

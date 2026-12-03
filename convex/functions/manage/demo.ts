@@ -109,6 +109,110 @@ export const ensureDemoShop = internalMutation({
   },
 });
 
+const DEMO_ORDER_TAG = "Demo guest";
+const MIN = 60 * 1000;
+
+// One order per stage so every staff panel has something to show.
+// `table` is the table number; table 1 is left free for hand-made test orders.
+const DEMO_ORDERS = [
+  { table: 2, status: "pending", ago: 2, items: [["Paneer Tikka", 1], ["Masala Chai", 2]] },
+  { table: 3, status: "preparing", ago: 9, items: [["Butter Chicken", 2], ["Mango Lassi", 2]] },
+  { table: 4, status: "preparing", ago: 4, items: [["Dal Makhani", 1], ["Chicken 65", 1]] },
+  { table: 5, status: "ready", ago: 16, items: [["Chicken 65", 2], ["Masala Chai", 1]] },
+  { table: 6, status: "served", ago: 28, items: [["Butter Chicken", 1], ["Dal Makhani", 1], ["Mango Lassi", 1]] },
+  { table: 2, status: "completed", ago: 55, items: [["Paneer Tikka", 2], ["Mango Lassi", 2]] },
+  { table: 3, status: "paid", ago: 90, items: [["Butter Chicken", 1], ["Masala Chai", 2]] },
+  { table: 4, status: "cancelled", ago: 120, items: [["Chicken 65", 1]] },
+] as const;
+
+type DemoOrderStatus = (typeof DEMO_ORDERS)[number]["status"];
+
+// Stage timestamps a real order would have picked up on its way to `status`.
+function stageTimes(status: DemoOrderStatus, createdAt: number) {
+  const reached = (s: DemoOrderStatus[]) => s.includes(status);
+  return {
+    ...(reached(["preparing", "ready", "served", "completed", "paid"]) && {
+      startedAt: createdAt + 1 * MIN,
+      preparingAt: createdAt + 1 * MIN,
+    }),
+    ...(reached(["ready", "served", "completed", "paid"]) && { readyAt: createdAt + 12 * MIN }),
+    ...(reached(["served", "completed", "paid"]) && { servedAt: createdAt + 15 * MIN }),
+    ...(reached(["completed", "paid"]) && { completedAt: createdAt + 40 * MIN }),
+    ...(status === "paid" && { paidAt: createdAt + 45 * MIN }),
+  };
+}
+
+// Run with: npx convex run functions/manage/demo:seedDemoOrders
+// Adds sample orders to the demo shop. Skips if they are already there.
+export const seedDemoOrders = internalMutation({
+  args: {},
+  returns: v.object({ created: v.number(), skipped: v.boolean() }),
+  handler: async (ctx) => {
+    const restaurant = await ctx.db
+      .query("restaurants")
+      .withIndex("by_owner", (q) => q.eq("ownerEmail", ownerAccount.email))
+      .first();
+    if (!restaurant) throw new Error("Demo shop not found: run seedDemoAccounts first");
+    const restaurantId = restaurant._id;
+
+    const existing = await ctx.db
+      .query("orders")
+      .withIndex("by_restaurant", (q) => q.eq("restaurantId", restaurantId))
+      .collect();
+    if (existing.some((o) => o.customerName?.startsWith(DEMO_ORDER_TAG))) {
+      return { created: 0, skipped: true };
+    }
+
+    const tables = await ctx.db
+      .query("tables")
+      .withIndex("by_restaurant", (q) => q.eq("restaurantId", restaurantId))
+      .collect();
+    const menu = await ctx.db
+      .query("menuItems")
+      .withIndex("by_restaurant", (q) => q.eq("restaurantId", restaurantId))
+      .collect();
+
+    // Order numbers continue from today's count, like orders.create does.
+    const startOfDay = new Date().setHours(0, 0, 0, 0);
+    let orderNumber = existing.filter((o) => o.createdAt >= startOfDay).length;
+    const now = Date.now();
+    let created = 0;
+
+    // Oldest first so order numbers rise with time.
+    for (const [index, demo] of [...DEMO_ORDERS].sort((a, b) => b.ago - a.ago).entries()) {
+      const table = tables.find((t) => t.number === demo.table);
+      if (!table) continue;
+
+      const items = demo.items.map(([name, quantity]) => {
+        const menuItem = menu.find((m) => m.name === name);
+        if (!menuItem) throw new Error(`Demo menu item missing: ${name}`);
+        return { itemId: menuItem._id, name, price: menuItem.price, quantity };
+      });
+      const createdAt = now - demo.ago * MIN;
+
+      await ctx.db.insert("orders", {
+        restaurantId,
+        tableId: table._id,
+        status: demo.status,
+        items: JSON.stringify(items),
+        totalAmount: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+        customerName: `${DEMO_ORDER_TAG} ${index + 1}`,
+        createdAt,
+        orderNumber: createdAt >= startOfDay ? ++orderNumber : undefined,
+        ...stageTimes(demo.status, createdAt),
+      });
+      created++;
+
+      // Same rule as the app: a paid order leaves the table to clean.
+      if (demo.status === "paid") {
+        await ctx.db.patch(table._id, { cleaningStatus: "needs_cleaning", cleaningUpdatedAt: now });
+      }
+    }
+
+    return { created, skipped: false };
+  },
+});
+
 // Run with: npx convex run functions/manage/demo:seedDemoAccounts
 // Creates the demo shop and one email/password login per role.
 export const seedDemoAccounts = internalAction({

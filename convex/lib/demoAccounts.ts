@@ -3,8 +3,17 @@
 // Keep this file free of Convex server imports so the client can import it.
 //
 // These credentials are public on purpose: they exist so the app can be
-// tried without Google OAuth. Do not reuse them on a production deployment.
+// tried without Google OAuth. They only work while demo mode is on:
+// DEMO_MODE=true on the Convex deployment (sign-in, sign-up and access) and
+// NEXT_PUBLIC_DEMO_MODE=true in Next.js (shows the demo buttons on /login).
+// Never turn demo mode on for a production deployment.
 import type { AccessRole } from "./roles";
+
+export const DEMO_EMAIL_DOMAIN = "@ordergo.demo";
+
+export function isDemoEmail(email: string | null | undefined) {
+  return !!email && email.trim().toLowerCase().endsWith(DEMO_EMAIL_DOMAIN);
+}
 
 export const DEMO_PASSWORD = "ordergo-demo";
 

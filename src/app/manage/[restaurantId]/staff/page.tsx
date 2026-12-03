@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/back-button";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
@@ -149,7 +150,10 @@ export default function StaffPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Staff</h1>
+        <div className="flex items-center gap-3">
+          <BackButton href={`/manage/${restaurantId}/settings`} />
+          <h1 className="text-3xl font-bold tracking-tight">Staff</h1>
+        </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button className="rounded-full px-5 bg-gradient-to-br from-orange-500 to-amber-500 text-white hover:opacity-90 transition shadow-lg">

@@ -6,6 +6,8 @@ import { useEffect, useState, Suspense } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
     BriefcaseBusiness,
     ChefHat,
@@ -20,6 +22,11 @@ import {
 } from "lucide-react";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccount } from "@/../convex/lib/demoAccounts";
 import { ROLE_LABELS, type AccessRole } from "@/../convex/lib/roles";
+
+// Demo buttons only show when this frontend is pointed at a demo deployment.
+// The Convex side enforces the same rule (DEMO_MODE), so hiding them is not
+// the only protection.
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 const ROLE_ICONS: Record<AccessRole, LucideIcon> = {
     super_admin: ShieldCheck,
@@ -78,6 +85,23 @@ function LoginContent() {
         router.push(redirect);
     };
 
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+
+    const handleSignIn = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setSubmitting(true);
+        setError(null);
+        const { error } = await authClient.signIn.email({ email: email.trim(), password });
+        if (error) {
+            setError(error.message ?? "Sign-in failed. Check your email and password.");
+            setSubmitting(false);
+            return;
+        }
+        router.push(redirect);
+    };
+
     return (
         <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-background">
             <div className="absolute inset-0 opacity-10">
@@ -130,46 +154,84 @@ function LoginContent() {
                         </div>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
-                        <p className="text-xs text-muted-foreground text-center">
-                            Demo mode: pick a role to sign in. Google sign-in is turned off.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                            {DEMO_ACCOUNTS.map((account) => {
-                                const Icon = ROLE_ICONS[account.role];
-                                const isPending = pendingEmail === account.email;
-                                return (
-                                    <Button
-                                        key={account.email}
-                                        variant="outline"
-                                        disabled={pendingEmail !== null}
-                                        onClick={() => handleDemoSignIn(account)}
-                                        className={`h-auto py-3 justify-start gap-3 hover:border-orange-500/60 ${
-                                            account.role === "super_admin" ? "col-span-2" : ""
-                                        }`}
-                                    >
-                                        {isPending ? (
-                                            <LoaderCircle className="w-4 h-4 animate-spin text-orange-600" />
-                                        ) : (
-                                            <Icon className="w-4 h-4 text-orange-600" />
-                                        )}
-                                        <span className="flex flex-col items-start leading-tight min-w-0">
-                                            <span className="font-medium">{ROLE_LABELS[account.role]}</span>
-                                            <span className="text-[11px] text-muted-foreground font-normal truncate max-w-full">
-                                                {account.email}
-                                            </span>
-                                        </span>
-                                    </Button>
-                                );
-                            })}
-                        </div>
-                        {error && (
-                            <p role="alert" className="text-sm text-destructive text-center">
-                                {error}
+                        {DEMO_MODE ? (
+                            <>
+                            <p className="text-xs text-muted-foreground text-center">
+                                Demo mode: pick a role to sign in.
                             </p>
+                            <div className="grid grid-cols-2 gap-2">
+                                {DEMO_ACCOUNTS.map((account) => {
+                                    const Icon = ROLE_ICONS[account.role];
+                                    const isPending = pendingEmail === account.email;
+                                    return (
+                                        <Button
+                                            key={account.email}
+                                            variant="outline"
+                                            disabled={pendingEmail !== null}
+                                            onClick={() => handleDemoSignIn(account)}
+                                            className={`h-auto py-3 justify-start gap-3 hover:border-orange-500/60 ${
+                                                account.role === "super_admin" ? "col-span-2" : ""
+                                            }`}
+                                        >
+                                            {isPending ? (
+                                                <LoaderCircle className="w-4 h-4 animate-spin text-orange-600" />
+                                            ) : (
+                                                <Icon className="w-4 h-4 text-orange-600" />
+                                            )}
+                                            <span className="flex flex-col items-start leading-tight min-w-0">
+                                                <span className="font-medium">{ROLE_LABELS[account.role]}</span>
+                                                <span className="text-[11px] text-muted-foreground font-normal truncate max-w-full">
+                                                    {account.email}
+                                                </span>
+                                            </span>
+                                        </Button>
+                                    );
+                                })}
+                            </div>
+                            {error && (
+                                <p role="alert" className="text-sm text-destructive text-center">
+                                    {error}
+                                </p>
+                            )}
+                            <p className="text-[11px] text-muted-foreground text-center">
+                                Password for every demo account: <code>{DEMO_PASSWORD}</code>
+                            </p>
+                            </>
+                        ) : (
+                            <form onSubmit={handleSignIn} className="space-y-3">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="email">Email</Label>
+                                    <Input
+                                        id="email"
+                                        type="email"
+                                        autoComplete="email"
+                                        required
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="password">Password</Label>
+                                    <Input
+                                        id="password"
+                                        type="password"
+                                        autoComplete="current-password"
+                                        required
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                    />
+                                </div>
+                                {error && (
+                                    <p role="alert" className="text-sm text-destructive text-center">
+                                        {error}
+                                    </p>
+                                )}
+                                <Button type="submit" className="w-full" disabled={submitting}>
+                                    {submitting && <LoaderCircle className="w-4 h-4 animate-spin" />}
+                                    Sign in
+                                </Button>
+                            </form>
                         )}
-                        <p className="text-[11px] text-muted-foreground text-center">
-                            Password for every demo account: <code>{DEMO_PASSWORD}</code>
-                        </p>
                     </CardContent>
                 </Card>
             </motion.div>

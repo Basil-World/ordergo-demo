@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { orderPaymentFields } from "./lib/payments";
 
 export default defineSchema({
   restaurants: defineTable({
@@ -13,6 +14,7 @@ export default defineSchema({
     gstNumber: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
+    themeColor: v.optional(v.string()),
   }).index("by_owner", ["ownerEmail"]),
 
   staff: defineTable({
@@ -87,9 +89,25 @@ export default defineSchema({
     servedAt: v.optional(v.number()),
     paidAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
+    ...orderPaymentFields,
     orderNumber: v.optional(v.number()),
   })
     .index("by_restaurant", ["restaurantId"])
     .index("by_table", ["tableId"])
     .index("by_restaurant_created", ["restaurantId", "createdAt"]),
+
+  // Last bill number used per shop; bills are numbered 1, 2, 3, ... at payment.
+  billCounters: defineTable({
+    restaurantId: v.id("restaurants"),
+    lastBillNumber: v.number(),
+  }).index("by_restaurant", ["restaurantId"]),
+
+  expenses: defineTable({
+    restaurantId: v.id("restaurants"),
+    title: v.string(),
+    amount: v.number(),
+    category: v.optional(v.string()),
+    createdAt: v.number(),
+    createdBy: v.optional(v.string()),
+  }).index("by_restaurant_created", ["restaurantId", "createdAt"]),
 });

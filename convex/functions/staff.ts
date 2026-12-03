@@ -69,10 +69,12 @@ export const add = mutation({
   returns: v.id("staff"),
   handler: async (ctx, args) => {
     await requireCanManageRole(ctx, args.restaurantId, args.role);
+    // Sign-up lowercases emails, so store them the same way.
+    const email = args.email.trim().toLowerCase();
 
     const existing = await ctx.db
       .query("staff")
-      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .withIndex("by_email", (q) => q.eq("email", email))
       .filter((q) => q.eq(q.field("restaurantId"), args.restaurantId))
       .first();
 
@@ -81,7 +83,7 @@ export const add = mutation({
     }
 
     return await ctx.db.insert("staff", {
-      email: args.email,
+      email,
       name: args.name,
       restaurantId: args.restaurantId,
       role: args.role,

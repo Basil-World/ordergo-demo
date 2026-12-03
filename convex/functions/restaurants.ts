@@ -18,6 +18,7 @@ const restaurantFields = {
   gstNumber: v.optional(v.string()),
   ownerEmail: v.optional(v.string()),
   ownerName: v.optional(v.string()),
+  themeColor: v.optional(v.string()),
 };
 
 // Create a new shop under an owner (Super Admin only)
@@ -29,6 +30,7 @@ export const create = mutation({
     ownerEmail: v.string(),
     ownerName: v.string(),
     logoStorageId: v.optional(v.id("_storage")),
+    themeColor: v.optional(v.string()),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -38,9 +40,10 @@ export const create = mutation({
       name: args.name,
       address: args.address,
       currency: args.currency,
-      ownerEmail: args.ownerEmail.trim(),
+      ownerEmail: args.ownerEmail.trim().toLowerCase(),
       ownerName: args.ownerName.trim(),
       logoStorageId: args.logoStorageId,
+      themeColor: args.themeColor,
     });
   },
 });
@@ -131,6 +134,7 @@ export const update = mutation({
     gstNumber: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
+    themeColor: v.optional(v.string()),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -147,8 +151,9 @@ export const update = mutation({
     if (updates.gstEnabled !== undefined) updateData.gstEnabled = updates.gstEnabled;
     if (updates.gstPercentage !== undefined) updateData.gstPercentage = updates.gstPercentage;
     if (updates.gstNumber !== undefined) updateData.gstNumber = updates.gstNumber;
-    if (updates.ownerEmail !== undefined) updateData.ownerEmail = updates.ownerEmail.trim();
+    if (updates.ownerEmail !== undefined) updateData.ownerEmail = updates.ownerEmail.trim().toLowerCase();
     if (updates.ownerName !== undefined) updateData.ownerName = updates.ownerName.trim();
+    if (updates.themeColor !== undefined) updateData.themeColor = updates.themeColor;
 
     await ctx.db.patch(id, updateData);
     return id;

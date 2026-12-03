@@ -1,7 +1,9 @@
 import { QueryCtx } from "../_generated/server";
 import { authComponent } from "../auth";
 import { Id } from "../_generated/dataModel";
-import { SUPER_ADMINS } from "../../super-admin";
+import { isSuperAdminEmail } from "../../super-admin";
+import { isDemoEmail } from "../lib/demoAccounts";
+import { isDemoMode } from "../lib/demoMode";
 import {
   AccessRole,
   Capability,
@@ -11,17 +13,44 @@ import {
   normalizeStaffRole,
 } from "../lib/roles";
 
+// The signed-in user, or null. Demo accounts count as signed out unless the
+// deployment is in demo mode, so their public password grants nothing.
 export async function getUser(ctx: QueryCtx) {
   try {
-    return await authComponent.getAuthUser(ctx);
+    const user = await authComponent.safeGetAuthUser(ctx);
+    if (isDemoEmail(user?.email) && !isDemoMode()) return null;
+    return user;
   } catch (error) {
     return null;
   }
 }
 
 export function isSuperAdmin(email: string | undefined | null) {
-  if (!email) return false;
-  return SUPER_ADMINS.includes(email);
+  return isSuperAdminEmail(email, isDemoMode());
+}
+
+// Whether this email may create an account: a super admin, a shop owner or
+// an active staff member of some shop. Demo emails only in demo mode.
+export async function isInvitedEmail(ctx: QueryCtx, rawEmail: string) {
+  const email = rawEmail.trim().toLowerCase();
+  if (isDemoEmail(email)) return isDemoMode();
+  if (isSuperAdmin(email)) return true;
+
+  const candidates = [...new Set([email, rawEmail.trim()])];
+  for (const candidate of candidates) {
+    const owned = await ctx.db
+      .query("restaurants")
+      .withIndex("by_owner", (q) => q.eq("ownerEmail", candidate))
+      .first();
+    if (owned) return true;
+
+    const staff = await ctx.db
+      .query("staff")
+      .withIndex("by_email", (q) => q.eq("email", candidate))
+      .collect();
+    if (staff.some((s) => s.isActive !== false)) return true;
+  }
+  return false;
 }
 
 // Active staff row for this email in this shop, if any.

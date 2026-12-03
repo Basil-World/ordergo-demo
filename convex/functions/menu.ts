@@ -139,6 +139,26 @@ export const updateItem = mutation({
   },
 });
 
+export const setItemAvailability = mutation({
+  args: {
+    restaurantId: v.id("restaurants"),
+    itemId: v.id("menuItems"),
+    isAvailable: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireCapability(ctx, args.restaurantId, "menu");
+
+    const existingItem = await ctx.db.get(args.itemId);
+    if (!existingItem || existingItem.restaurantId !== args.restaurantId) {
+      throw new Error("Item not found");
+    }
+
+    await ctx.db.patch(args.itemId, { isAvailable: args.isAvailable });
+    return null;
+  },
+});
+
 export const deleteItem = mutation({
   args: {
     restaurantId: v.id("restaurants"),

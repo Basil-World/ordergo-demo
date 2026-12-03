@@ -10,6 +10,8 @@
 
 import type * as auth from "../auth.js";
 import type * as functions_analytics from "../functions/analytics.js";
+import type * as functions_authz from "../functions/authz.js";
+import type * as functions_expenses from "../functions/expenses.js";
 import type * as functions_manage_cleanup_images from "../functions/manage/cleanup_images.js";
 import type * as functions_manage_demo from "../functions/manage/demo.js";
 import type * as functions_manage_migrations from "../functions/manage/migrations.js";
@@ -26,7 +28,10 @@ import type * as functions_storage from "../functions/storage.js";
 import type * as functions_tables from "../functions/tables.js";
 import type * as http from "../http.js";
 import type * as lib_demoAccounts from "../lib/demoAccounts.js";
+import type * as lib_demoMode from "../lib/demoMode.js";
+import type * as lib_payments from "../lib/payments.js";
 import type * as lib_roles from "../lib/roles.js";
+import type * as lib_themes from "../lib/themes.js";
 
 import type {
   ApiFromModules,
@@ -37,6 +42,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   "functions/analytics": typeof functions_analytics;
+  "functions/authz": typeof functions_authz;
+  "functions/expenses": typeof functions_expenses;
   "functions/manage/cleanup_images": typeof functions_manage_cleanup_images;
   "functions/manage/demo": typeof functions_manage_demo;
   "functions/manage/migrations": typeof functions_manage_migrations;
@@ -53,7 +60,10 @@ declare const fullApi: ApiFromModules<{
   "functions/tables": typeof functions_tables;
   http: typeof http;
   "lib/demoAccounts": typeof lib_demoAccounts;
+  "lib/demoMode": typeof lib_demoMode;
+  "lib/payments": typeof lib_payments;
   "lib/roles": typeof lib_roles;
+  "lib/themes": typeof lib_themes;
 }>;
 
 /**

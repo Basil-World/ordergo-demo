@@ -68,12 +68,13 @@ function LayoutContent({
     <SidebarProvider>
       <AppSidebar restaurantId={restaurantId} />
       <SidebarInset>
-        <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 px-4">
+        {/* Desktop only: on mobile the header would be empty (the sidebar trigger is md+) */}
+        <header className="hidden md:flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 px-4">
           <div className="flex items-center gap-2 flex-1">
-            <SidebarTrigger className="-ml-1 hidden md:flex" />
+            <SidebarTrigger className="-ml-1" />
           </div>
         </header>
-        <div className="flex flex-1 flex-col p-4 pt-8 pb-20 md:pb-4">
+        <div className="flex flex-1 flex-col p-4 pt-[max(1rem,env(safe-area-inset-top))] md:pt-8 pb-20 md:pb-4">
           <RoleGate restaurantId={restaurantId}>{children}</RoleGate>
         </div>
         <BottomNav restaurantId={restaurantId} />

@@ -8,7 +8,6 @@ import {
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
@@ -35,7 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, Store, Users, Trash, Pencil } from "lucide-react";
+import { Plus, Store, Trash, Pencil, Check } from "lucide-react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -43,12 +42,16 @@ import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { handleError, handleSuccess } from "@/lib/error-handler";
 import { ModeToggle } from "@/components/mode-toggle";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import UserCard from "@/components/UserCard";
-import { SUPER_ADMINS } from "../../../super-admin";
+import { isSuperAdminEmail } from "../../../super-admin";
 
 import { ImageUploadInput } from "@/components/image-upload-input";
 import { ROLE_LABELS } from "@/../convex/lib/roles";
+import {
+    DEFAULT_RESTAURANT_THEME,
+    RESTAURANT_THEMES,
+    getRestaurantTheme,
+} from "@/../convex/lib/themes";
 import { homeHref } from "@/lib/shop-nav";
 
 const createRestaurantSchema = z.object({
@@ -58,11 +61,7 @@ const createRestaurantSchema = z.object({
     ownerEmail: z.string().email("Invalid email"),
     ownerName: z.string().min(2, "Owner name required"),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
-});
-
-const addAdminSchema = z.object({
-    email: z.string().email("Invalid email"),
-    name: z.string().min(2, "Name required"),
+    themeColor: z.string().optional(),
 });
 
 const editRestaurantSchema = z.object({
@@ -72,14 +71,52 @@ const editRestaurantSchema = z.object({
     ownerEmail: z.string().email("Invalid email").or(z.literal("")),
     ownerName: z.string(),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
+    themeColor: z.string().optional(),
 });
+
+function ThemeColorPicker({
+    value,
+    onChange,
+}: {
+    value?: string;
+    onChange: (value: string) => void;
+}) {
+    const active = value || DEFAULT_RESTAURANT_THEME;
+    return (
+        <div className="grid grid-cols-3 gap-2">
+            {RESTAURANT_THEMES.map((theme) => {
+                const selected = active === theme.id;
+                return (
+                    <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => onChange(theme.id)}
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition cursor-pointer ${
+                            selected
+                                ? "border-foreground bg-muted font-semibold"
+                                : "border-border hover:bg-muted/50"
+                        }`}
+                    >
+                        <span
+                            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white"
+                            style={{ backgroundColor: theme.hex }}
+                        >
+                            {selected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                        </span>
+                        <span className="truncate">{theme.label}</span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
 
 export default function AdminDashboard() {
     const restaurants = useQuery(api.functions.restaurants.list);
     const createRestaurant = useMutation(api.functions.restaurants.create);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const currentUser = useQuery(api.auth.getCurrentUser);
-    const isSuperAdminUser = currentUser?.email ? SUPER_ADMINS.includes(currentUser.email) : false;
+    const isSuperAdminUser = isSuperAdminEmail(currentUser?.email, process.env.NEXT_PUBLIC_DEMO_MODE === "true");
 
     const form = useForm<z.infer<typeof createRestaurantSchema>>({
         resolver: zodResolver(createRestaurantSchema),
@@ -90,6 +127,7 @@ export default function AdminDashboard() {
             ownerEmail: "",
             ownerName: "",
             logoStorageId: undefined,
+            themeColor: DEFAULT_RESTAURANT_THEME,
         },
     });
 
@@ -98,6 +136,7 @@ export default function AdminDashboard() {
             await createRestaurant({
                 ...values,
                 logoStorageId: values.logoStorageId,
+                themeColor: values.themeColor || DEFAULT_RESTAURANT_THEME,
             });
             handleSuccess("Restaurant created successfully");
             setIsDialogOpen(false);
@@ -218,6 +257,22 @@ export default function AdminDashboard() {
                                                 )}
                                             />
                                         </div>
+                                        <FormField
+                                            control={form.control}
+                                            name="themeColor"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Colour Theme</FormLabel>
+                                                    <FormControl>
+                                                        <ThemeColorPicker
+                                                            value={field.value}
+                                                            onChange={field.onChange}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
                                         <DialogFooter>
                                             <Button type="submit">Create</Button>
                                         </DialogFooter>
@@ -239,7 +294,7 @@ export default function AdminDashboard() {
                             <Store className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
                             <h3 className="text-lg font-medium">No restaurants found</h3>
                             <p className="text-muted-foreground">
-                                You haven't been assigned to any restaurants yet.
+                                You haven&apos;t been assigned to any restaurants yet.
                             </p>
                         </div>
                     ) : (
@@ -260,7 +315,6 @@ export default function AdminDashboard() {
 }
 
 function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuperAdmin: boolean }) {
-    const [isManageAdminsOpen, setIsManageAdminsOpen] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const updateRestaurant = useMutation(api.functions.restaurants.update);
@@ -275,6 +329,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             ownerEmail: restaurant.ownerEmail ?? "",
             ownerName: restaurant.ownerName ?? "",
             logoStorageId: restaurant.logoStorageId,
+            themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
         },
     });
 
@@ -288,6 +343,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 ownerEmail: values.ownerEmail,
                 ownerName: values.ownerName,
                 logoStorageId: values.logoStorageId,
+                themeColor: values.themeColor || DEFAULT_RESTAURANT_THEME,
             });
             handleSuccess("Restaurant updated successfully");
             setIsEditOpen(false);
@@ -306,8 +362,13 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
         }
     };
 
+    const cardTheme = getRestaurantTheme(restaurant.themeColor);
+
     return (
-        <Card className="hover:bg-muted/50 transition-colors relative group overflow-hidden">
+        <Card
+            className="hover:bg-muted/50 transition-colors relative group overflow-hidden"
+            style={{ borderTopWidth: "4px", borderTopColor: cardTheme.hex }}
+        >
             <Link href={homeHref(restaurant._id, restaurant.myRole)} className="absolute inset-0 z-0" />
             {isSuperAdmin && (
                 <div className="absolute top-3 right-3 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -325,6 +386,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                         ownerEmail: restaurant.ownerEmail ?? "",
                                         ownerName: restaurant.ownerName ?? "",
                                         logoStorageId: restaurant.logoStorageId,
+                                        themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
                                     });
                                 }}
                                 className="h-8 w-8 bg-background/80 backdrop-blur-sm"
@@ -392,6 +454,11 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                                 <FormLabel>Currency</FormLabel>
                                                 <FormControl>
                                                     <Input placeholder="INR" {...field} />
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
                                     <div className="grid grid-cols-2 gap-4">
                                         <FormField
                                             control={editForm.control}
@@ -420,6 +487,17 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                             )}
                                         />
                                     </div>
+                                    <FormField
+                                        control={editForm.control}
+                                        name="themeColor"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Colour Theme</FormLabel>
+                                                <FormControl>
+                                                    <ThemeColorPicker
+                                                        value={field.value}
+                                                        onChange={field.onChange}
+                                                    />
                                                 </FormControl>
                                                 <FormMessage />
                                             </FormItem>
@@ -450,7 +528,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                             <AlertDialogHeader>
                                 <AlertDialogTitle>Delete Restaurant</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                    Are you sure you want to delete "{restaurant.name}"? This action cannot be undone.
+                                    Are you sure you want to delete &ldquo;{restaurant.name}&rdquo;? This action cannot be undone.
                                 </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -487,127 +565,6 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 <p>Owner: {restaurant.ownerName || restaurant.ownerEmail || "Not assigned"}</p>
                 <p>Your role: {ROLE_LABELS[restaurant.myRole as keyof typeof ROLE_LABELS]}</p>
             </CardContent>
-            <CardFooter className="relative z-10 flex justify-end items-center gap-2 min-w-0">
-                {(isSuperAdmin || restaurant.myRole === "owner") && (
-                <Dialog open={isManageAdminsOpen} onOpenChange={setIsManageAdminsOpen}>
-                    <DialogTrigger asChild>
-                        <Button variant="outline" size="sm" onClick={(e) => e.stopPropagation()} className="shrink-0 bg-background/80 backdrop-blur-sm">
-                            <Users className="h-4 w-4 md:mr-2" />
-                            <span className="hidden md:inline">Managers</span>
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-125" onClick={(e) => e.stopPropagation()}>
-                        <DialogHeader>
-                            <DialogTitle>Managers - {restaurant.name}</DialogTitle>
-                            <DialogDescription>Managers run this shop and manage its cashiers, waiters, kitchen and cleaning staff.</DialogDescription>
-                        </DialogHeader>
-                        <ManageAdminsList restaurantId={restaurant._id} />
-                    </DialogContent>
-                </Dialog>
-                )}
-            </CardFooter>
         </Card>
-    );
-}
-
-function ManageAdminsList({ restaurantId }: { restaurantId: Id<"restaurants"> }) {
-    const admins = useQuery(api.functions.staff.list, { restaurantId, role: "manager" });
-    const addStaff = useMutation(api.functions.staff.add);
-    const removeStaff = useMutation(api.functions.staff.remove);
-    const [isAdding, setIsAdding] = useState(false);
-
-    const form = useForm<z.infer<typeof addAdminSchema>>({
-        resolver: zodResolver(addAdminSchema),
-        defaultValues: { name: "", email: "" }
-    });
-
-    const handleAddAdmin = async (values: z.infer<typeof addAdminSchema>) => {
-        try {
-            await addStaff({
-                restaurantId,
-                email: values.email,
-                name: values.name,
-                role: "manager"
-            });
-            handleSuccess("Manager added");
-            setIsAdding(false);
-            form.reset();
-        } catch (e: any) {
-            handleError(e, "Failed to add manager");
-        }
-    };
-
-    const handleRemove = async (staffId: Id<"staff">) => {
-        if (confirm("Remove this manager?")) {
-            await removeStaff({ restaurantId, staffId });
-            handleSuccess("Manager removed");
-        }
-    };
-
-    return (
-        <div className="space-y-4">
-            {!isAdding ? (
-                <div className="flex justify-end">
-                    <Button size="sm" onClick={() => setIsAdding(true)}>
-                        <Plus className="mr-2 h-4 w-4" /> Add Manager
-                    </Button>
-                </div>
-            ) : (
-                <Form {...form}>
-                    <form onSubmit={form.handleSubmit(handleAddAdmin)} className="space-y-4 border p-4 rounded-md">
-                        <FormField
-                            control={form.control}
-                            name="name"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Name</FormLabel>
-                                    <FormControl><Input placeholder="Name" {...field} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="email"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Email</FormLabel>
-                                    <FormControl><Input placeholder="Email" {...field} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <div className="flex gap-2 justify-end">
-                            <Button type="button" variant="ghost" onClick={() => setIsAdding(false)}>Cancel</Button>
-                            <Button type="submit">Save</Button>
-                        </div>
-                    </form>
-                </Form>
-            )}
-
-            <ScrollArea className="h-50 border rounded-md p-4">
-                {admins === undefined ? (
-                    <div className="flex items-center justify-center py-4">
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                    </div>
-                ) : admins.length === 0 ? (
-                    <p className="text-center text-muted-foreground text-sm">No managers yet.</p>
-                ) : (
-                    <div className="space-y-2">
-                        {admins.map(admin => (
-                            <div key={admin._id} className="flex items-center justify-between p-2 hover:bg-muted rounded-md border">
-                                <div>
-                                    <p className="font-medium text-sm">{admin.name}</p>
-                                    <p className="text-xs text-muted-foreground">{admin.email}</p>
-                                </div>
-                                <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemove(admin._id)}>
-                                    <Trash className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </ScrollArea>
-        </div>
     );
 }

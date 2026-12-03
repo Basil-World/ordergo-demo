@@ -1,11 +1,16 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQuery } from "convex/react";
+import { api } from "@/../convex/_generated/api";
+import { Broom, ChefHat } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Id } from "@/../convex/_generated/dataModel";
 import { useShopRole } from "@/hooks/use-shop-role";
-import { opsPagesFor } from "@/lib/shop-nav";
+import { OPS_PAGES, opsPagesFor } from "@/lib/shop-nav";
+import { STAFF_PANEL_ACTION_ID } from "@/components/staff-panel-action";
 
 interface StaffTopNavProps {
     restaurantId: Id<"restaurants">;
@@ -14,16 +19,47 @@ interface StaffTopNavProps {
 export function StaffTopNav({ restaurantId }: StaffTopNavProps) {
     const pathname = usePathname();
     const role = useShopRole(restaurantId);
+    // Same query the manage layout already runs, so this comes from cache.
+    const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
 
     const tabs = opsPagesFor(role).map((page) => ({
         label: page.label,
         href: `/manage/${restaurantId}/${page.segment}`,
     }));
+    // Heading names the board being shown, e.g. "Kitchen".
+    const currentBoard = OPS_PAGES.find((page) =>
+        pathname.startsWith(`/manage/${restaurantId}/${page.segment}`)
+    );
 
     return (
         <div className="flex flex-col gap-4 mb-6">
-            <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-bold tracking-tight md:hidden">Staff Panel</h1>
+            <div className="flex items-center justify-between gap-3">
+                <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight md:hidden">
+                    {currentBoard?.segment === "kitchen" && (
+                        <ChefHat className="h-7 w-7 text-orange-500" aria-hidden />
+                    )}
+                    {currentBoard?.segment === "cleaning" && (
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-400">
+                            <Broom className="h-5 w-5 text-yellow-950" aria-hidden />
+                        </span>
+                    )}
+                    {/* Waiter and Billing: the café's logo once one is uploaded, a chef's hat until then */}
+                    {(currentBoard?.segment === "orders" || currentBoard?.segment === "billing") &&
+                        (restaurant?.logoUrl ? (
+                            <Image
+                                src={restaurant.logoUrl}
+                                alt=""
+                                width={28}
+                                height={28}
+                                className="h-7 w-7 rounded-lg object-cover"
+                            />
+                        ) : (
+                            <ChefHat className="h-7 w-7 text-orange-500" aria-hidden />
+                        ))}
+                    {currentBoard?.label ?? "Staff Panel"}
+                </h1>
+                {/* Pages add their own control here via <StaffPanelAction> */}
+                <div id={STAFF_PANEL_ACTION_ID} className="ml-auto flex items-center gap-2 empty:hidden" />
             </div>
 
             {tabs.length > 1 && (

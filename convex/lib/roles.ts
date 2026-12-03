@@ -105,7 +105,7 @@ export function homePage(role: AccessRole): string {
 }
 
 // Route segment under /manage/[restaurantId] -> capability needed.
-// Segments not listed (settings, contact) are open to every shop member.
+// Segments not listed (settings, contact, support, profile) are open to every shop member.
 export const PAGE_CAPABILITY: Record<string, Capability> = {
   dashboard: "dashboard",
   analytics: "dashboard",

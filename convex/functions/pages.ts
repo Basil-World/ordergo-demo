@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { orderPaymentFields } from "../lib/payments";
 import { query } from "../_generated/server";
 import { requireCapability } from "./permissions";
 import { tableValidator } from "./tables";
@@ -10,12 +11,22 @@ type OrderItem = {
     price: number;
 };
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const methodTotalsValidator = v.object({ count: v.number(), amount: v.number() });
+
 // Consolidated dashboard data query - single fetch for all dashboard needs
 export const getDashboardData = query({
     args: {
         restaurantId: v.id("restaurants"),
+        from: v.optional(v.number()),
+        to: v.optional(v.number()),
     },
     returns: v.object({
+        restaurant: v.object({
+            name: v.string(),
+            currency: v.string(),
+            themeColor: v.optional(v.string()),
+        }),
         today: v.object({
             totalOrders: v.number(),
             ordersChange: v.number(),
@@ -30,30 +41,76 @@ export const getDashboardData = query({
             revenueTrend: v.array(v.object({ date: v.string(), revenue: v.number() })),
             topSellingItems: v.array(v.object({ name: v.string(), quantity: v.number(), revenue: v.number() })),
         }),
+        tableSnapshot: v.object({
+            total: v.number(),
+            occupied: v.number(),
+            available: v.number(),
+            needsCleaning: v.number(),
+            tables: v.array(v.object({
+                _id: v.id("tables"),
+                number: v.number(),
+                label: v.string(),
+                state: v.union(v.literal("occupied"), v.literal("available"), v.literal("needs_cleaning")),
+            })),
+        }),
+        paymentSplit: v.object({
+            bills: v.number(),
+            orders: v.number(),
+            collected: v.number(),
+            discounts: v.number(),
+            tips: v.number(),
+            cash: methodTotalsValidator,
+            upi: methodTotalsValidator,
+            card: methodTotalsValidator,
+            other: methodTotalsValidator,
+            unpaidCount: v.number(),
+            unpaidAmount: v.number(),
+        }),
+        outOfStockItems: v.object({
+            totalMenuItems: v.number(),
+            items: v.array(v.object({
+                _id: v.id("menuItems"),
+                name: v.string(),
+                price: v.number(),
+                type: v.union(v.literal("veg"), v.literal("non-veg")),
+            })),
+        }),
+        menuStock: v.array(v.object({
+            _id: v.id("menuItems"),
+            name: v.string(),
+            price: v.number(),
+            type: v.union(v.literal("veg"), v.literal("non-veg")),
+            isAvailable: v.boolean(),
+        })),
+        expenses: v.object({
+            total: v.number(),
+            items: v.array(v.object({
+                _id: v.id("expenses"),
+                title: v.string(),
+                amount: v.number(),
+                category: v.optional(v.string()),
+                createdAt: v.number(),
+            })),
+        }),
     }),
     handler: async (ctx, args) => {
         await requireCapability(ctx, args.restaurantId, "dashboard");
-        const now = Date.now();
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const todayStart = today.getTime();
+        const defaultToday = new Date();
+        defaultToday.setHours(0, 0, 0, 0);
+        const todayStart = args.from ?? defaultToday.getTime();
+        const todayEnd = args.to ?? (todayStart + 24 * 60 * 60 * 1000);
 
-        // Week starts 7 days ago
-        const weekAgo = new Date(today);
-        weekAgo.setDate(weekAgo.getDate() - 7);
-        const weekStart = weekAgo.getTime();
+        // Week starts 7 days ago from todayStart
+        const weekStart = todayStart - 7 * 24 * 60 * 60 * 1000;
 
         // Yesterday for comparisons
-        const yesterday = new Date(today);
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStart = yesterday.getTime();
+        const yesterdayStart = todayStart - 24 * 60 * 60 * 1000;
 
         // Pre-compute daily buckets for week
         const dailyBuckets: { start: number; end: number; label: string }[] = [];
         for (let i = 6; i >= 0; i--) {
-            const dayStart = new Date(today);
+            const dayStart = new Date(todayStart);
             dayStart.setDate(dayStart.getDate() - i);
-            dayStart.setHours(0, 0, 0, 0);
             const dayEnd = new Date(dayStart);
             dayEnd.setDate(dayEnd.getDate() + 1);
             dailyBuckets.push({
@@ -63,24 +120,41 @@ export const getDashboardData = query({
             });
         }
 
-        // Single DB fetch for week (includes today)
-        const weekOrders = await ctx.db
-            .query("orders")
-            .withIndex("by_restaurant_created", (q) =>
-                q.eq("restaurantId", args.restaurantId).gte("createdAt", weekStart)
-            )
-            .collect();
-
-        // Fetch yesterday's orders for comparison
-        const yesterdayOrders = await ctx.db
-            .query("orders")
-            .withIndex("by_restaurant_created", (q) =>
-                q
-                    .eq("restaurantId", args.restaurantId)
-                    .gte("createdAt", yesterdayStart)
-                    .lt("createdAt", todayStart)
-            )
-            .collect();
+        const [restaurant, weekOrders, yesterdayOrders, tables, menuItems, todayExpenses] = await Promise.all([
+            ctx.db.get(args.restaurantId),
+            ctx.db
+                .query("orders")
+                .withIndex("by_restaurant_created", (q) =>
+                    q.eq("restaurantId", args.restaurantId).gte("createdAt", weekStart)
+                )
+                .collect(),
+            ctx.db
+                .query("orders")
+                .withIndex("by_restaurant_created", (q) =>
+                    q
+                        .eq("restaurantId", args.restaurantId)
+                        .gte("createdAt", yesterdayStart)
+                        .lt("createdAt", todayStart)
+                )
+                .collect(),
+            ctx.db
+                .query("tables")
+                .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
+                .collect(),
+            ctx.db
+                .query("menuItems")
+                .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
+                .collect(),
+            ctx.db
+                .query("expenses")
+                .withIndex("by_restaurant_created", (q) =>
+                    q
+                        .eq("restaurantId", args.restaurantId)
+                        .gte("createdAt", todayStart)
+                        .lt("createdAt", todayEnd)
+                )
+                .collect(),
+        ]);
 
         // Initialize aggregation structures
         const dailyRevenue = new Array(7).fill(0);
@@ -92,9 +166,51 @@ export const getDashboardData = query({
         let pendingOrders = 0;
         let inProgressOrders = 0;
 
+        // Table occupancy & payment split accumulators
+        const occupiedTableIds = new Set<string>();
+        const emptyBucket = () => ({ count: 0, amount: 0 });
+        const byMethod = { cash: emptyBucket(), upi: emptyBucket(), card: emptyBucket(), other: emptyBucket() };
+        const billsSeen = new Set<string>();
+        let collected = 0;
+        let discounts = 0;
+        let tips = 0;
+        let paidOrderCount = 0;
+        let unpaidCount = 0;
+        let unpaidAmount = 0;
+
         // Single pass through week orders
         for (const order of weekOrders) {
-            const isToday = order.createdAt >= todayStart;
+            const isToday = order.createdAt >= todayStart && order.createdAt < todayEnd;
+
+            // Active open orders determine live table occupancy and unpaid open bills
+            if (order.status !== "paid" && order.status !== "cancelled") {
+                occupiedTableIds.add(order.tableId);
+                unpaidCount += 1;
+                unpaidAmount = round2(unpaidAmount + order.totalAmount);
+            }
+
+            // Paid today by paidAt (matches Day Close)
+            if (
+                order.status === "paid" &&
+                order.paidAt !== undefined &&
+                order.paidAt >= todayStart &&
+                order.paidAt < todayEnd
+            ) {
+                paidOrderCount += 1;
+                const amount = order.amountPaid ?? order.totalAmount;
+                const bucket = byMethod[order.paymentMethod ?? "other"];
+                const billKey = order.billNumber !== undefined ? `b${order.billNumber}` : `o${order._id}`;
+                if (!billsSeen.has(billKey)) {
+                    billsSeen.add(billKey);
+                    bucket.count += 1;
+                }
+                bucket.amount = round2(bucket.amount + amount);
+                collected = round2(collected + amount);
+                discounts = round2(discounts + (order.discountAmount ?? 0));
+                tips = round2(tips + (order.tipAmount ?? 0));
+            }
+
+            if (order.status === "cancelled") continue;
 
             // Today stats
             if (isToday) {
@@ -128,7 +244,7 @@ export const getDashboardData = query({
                         });
                     }
                 }
-            } catch (e) {
+            } catch {
                 // Skip malformed items
             }
         }
@@ -137,6 +253,7 @@ export const getDashboardData = query({
         let yesterdayRevenue = 0;
         let yesterdayOrderCount = 0;
         for (const order of yesterdayOrders) {
+            if (order.status === "cancelled") continue;
             yesterdayRevenue += order.totalAmount;
             yesterdayOrderCount++;
         }
@@ -164,7 +281,68 @@ export const getDashboardData = query({
             .sort((a, b) => b.revenue - a.revenue)
             .slice(0, 5);
 
+        // Table snapshot (active tables sorted by table number)
+        const activeTables = tables
+            .filter((t) => t.status === "active")
+            .sort((a, b) => a.number - b.number)
+            .map((t) => {
+                const state: "occupied" | "available" | "needs_cleaning" = occupiedTableIds.has(t._id)
+                    ? "occupied"
+                    : t.cleaningStatus === "needs_cleaning"
+                      ? "needs_cleaning"
+                      : "available";
+                return {
+                    _id: t._id,
+                    number: t.number,
+                    label: t.label,
+                    state,
+                };
+            });
+
+        const occupied = activeTables.filter((t) => t.state === "occupied").length;
+        const needsCleaning = activeTables.filter((t) => t.state === "needs_cleaning").length;
+        const available = activeTables.length - occupied - needsCleaning;
+
+        // Out of stock menu items + compact menu stock list (out of stock first)
+        const outOfStock = menuItems
+            .filter((item) => !item.isAvailable)
+            .map((item) => ({
+                _id: item._id,
+                name: item.name,
+                price: item.price,
+                type: item.type,
+            }));
+
+        const menuStock = menuItems
+            .slice()
+            .sort((a, b) => Number(a.isAvailable) - Number(b.isAvailable) || a.name.localeCompare(b.name))
+            .map((item) => ({
+                _id: item._id,
+                name: item.name,
+                price: item.price,
+                type: item.type,
+                isAvailable: item.isAvailable,
+            }));
+
+        // Today's expenses (newest first)
+        const sortedExpenses = todayExpenses
+            .slice()
+            .sort((a, b) => b.createdAt - a.createdAt)
+            .map((e) => ({
+                _id: e._id,
+                title: e.title,
+                amount: e.amount,
+                category: e.category,
+                createdAt: e.createdAt,
+            }));
+        const totalExpenses = round2(sortedExpenses.reduce((sum, e) => sum + e.amount, 0));
+
         return {
+            restaurant: {
+                name: restaurant?.name ?? "Cafe",
+                currency: restaurant?.currency ?? "INR",
+                themeColor: restaurant?.themeColor,
+            },
             today: {
                 totalOrders: todayOrderCount,
                 ordersChange,
@@ -178,6 +356,32 @@ export const getDashboardData = query({
             week: {
                 revenueTrend,
                 topSellingItems,
+            },
+            tableSnapshot: {
+                total: activeTables.length,
+                occupied,
+                available,
+                needsCleaning,
+                tables: activeTables,
+            },
+            paymentSplit: {
+                bills: billsSeen.size,
+                orders: paidOrderCount,
+                collected,
+                discounts,
+                tips,
+                ...byMethod,
+                unpaidCount,
+                unpaidAmount,
+            },
+            outOfStockItems: {
+                totalMenuItems: menuItems.length,
+                items: outOfStock,
+            },
+            menuStock,
+            expenses: {
+                total: totalExpenses,
+                items: sortedExpenses,
             },
         };
     },
@@ -208,6 +412,7 @@ const orderValidator = v.object({
     servedAt: v.optional(v.number()),
     paidAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
+    ...orderPaymentFields,
     orderNumber: v.optional(v.number()),
     tableNumber: v.number(),
     tableLabel: v.string(),
@@ -227,6 +432,7 @@ const restaurantValidator = v.object({
     gstNumber: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
+    themeColor: v.optional(v.string()),
 });
 
 export const getOrdersPageData = query({
