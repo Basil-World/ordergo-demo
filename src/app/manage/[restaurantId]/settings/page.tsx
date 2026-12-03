@@ -12,6 +12,7 @@ import {
     Phone,
     QrCode,
     Sun,
+    Tag,
     Users,
     UtensilsCrossed,
     type LucideIcon,
@@ -58,6 +59,12 @@ export default function SettingsPage() {
             title: "Menu",
             icon: UtensilsCrossed,
             href: `/manage/${restaurantId}/menu`,
+            capability: "menu",
+        },
+        {
+            title: "Offers & Combos",
+            icon: Tag,
+            href: `/manage/${restaurantId}/offers`,
             capability: "menu",
         },
         {

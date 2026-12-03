@@ -15,6 +15,9 @@ export default defineSchema({
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
     themeColor: v.optional(v.string()),
+    // IANA zone used for "today" (order numbers, daily totals). Defaults to
+    // DEFAULT_TIME_ZONE in convex/lib/time.ts when unset.
+    timeZone: v.optional(v.string()),
   }).index("by_owner", ["ownerEmail"]),
 
   staff: defineTable({
@@ -90,11 +93,22 @@ export default defineSchema({
     paidAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
     ...orderPaymentFields,
+    offerId: v.optional(v.id("offers")),
+    offerTitle: v.optional(v.string()),
+    offerDiscount: v.optional(v.number()),
     orderNumber: v.optional(v.number()),
   })
     .index("by_restaurant", ["restaurantId"])
     .index("by_table", ["tableId"])
     .index("by_restaurant_created", ["restaurantId", "createdAt"]),
+
+  // Last order number used per shop per local day; orders are numbered
+  // 1, 2, 3, ... each day. One document per shop per day.
+  orderCounters: defineTable({
+    restaurantId: v.id("restaurants"),
+    day: v.string(), // "YYYY-MM-DD" in the shop's time zone
+    lastOrderNumber: v.number(),
+  }).index("by_restaurant_day", ["restaurantId", "day"]),
 
   // Last bill number used per shop; bills are numbered 1, 2, 3, ... at payment.
   billCounters: defineTable({
@@ -110,4 +124,30 @@ export default defineSchema({
     createdAt: v.number(),
     createdBy: v.optional(v.string()),
   }).index("by_restaurant_created", ["restaurantId", "createdAt"]),
+
+  offers: defineTable({
+    restaurantId: v.id("restaurants"),
+    kind: v.union(v.literal("offer"), v.literal("combo")),
+    title: v.string(),
+    description: v.optional(v.string()),
+    badgeText: v.optional(v.string()),
+    items: v.optional(
+      v.array(
+        v.object({
+          itemId: v.id("menuItems"),
+          quantity: v.number(),
+        })
+      )
+    ),
+    comboPrice: v.optional(v.number()),
+    discountType: v.optional(
+      v.union(v.literal("none"), v.literal("percent"), v.literal("fixed"))
+    ),
+    discountValue: v.optional(v.number()),
+    minOrderAmount: v.optional(v.number()),
+    imageUrl: v.optional(v.string()),
+    imageStorageId: v.optional(v.id("_storage")),
+    isActive: v.boolean(),
+    createdAt: v.number(),
+  }).index("by_restaurant", ["restaurantId"]),
 });

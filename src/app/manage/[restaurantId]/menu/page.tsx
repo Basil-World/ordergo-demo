@@ -15,7 +15,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Edit, Trash, Image as ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { Plus, Edit, Trash, Image as ImageIcon, Tag } from "lucide-react";
 import Image from "next/image";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -310,6 +311,11 @@ export default function MenuPage() {
           </Dialog>
         </div>
         <div className="grid grid-cols-2 gap-2 w-full lg:flex lg:w-auto">
+          <Button variant="outline" className="w-full lg:w-auto rounded-full col-span-2 lg:col-span-1" asChild>
+            <Link href={`/manage/${restaurantId}/offers`}>
+              <Tag className="mr-2 h-4 w-4" /> Offers &amp; Combos
+            </Link>
+          </Button>
           <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="w-full lg:w-auto rounded-full"><Plus className="mr-2 h-4 w-4" /> Add Category</Button>
@@ -356,6 +362,7 @@ export default function MenuPage() {
                     </TabsList>
                     <TabsContent value="upload" className="pt-4">
                       <ImageUploadInput
+                        restaurantId={restaurantId}
                         initialPreviewUrl={itemForm.imageUrl}
                         onUploadComplete={(storageId, url) => {
                           setItemForm(prev => ({ ...prev, imageStorageId: storageId, imageUrl: url }));

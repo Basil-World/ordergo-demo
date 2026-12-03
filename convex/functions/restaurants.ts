@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
-import { getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
+import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
 import { accessRoleValidator } from "./staff";
 
 const restaurantFields = {
@@ -19,7 +19,18 @@ const restaurantFields = {
   ownerEmail: v.optional(v.string()),
   ownerName: v.optional(v.string()),
   themeColor: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 };
+
+async function logoUrlOf(ctx: QueryCtx, logoStorageId: Id<"_storage"> | undefined) {
+  if (!logoStorageId) return undefined;
+  try {
+    return (await ctx.storage.getUrl(logoStorageId)) ?? undefined;
+  } catch (error) {
+    console.error("Failed to get logo URL:", error);
+    return undefined;
+  }
+}
 
 // Create a new shop under an owner (Super Admin only)
 export const create = mutation({
@@ -96,26 +107,46 @@ export const list = query({
 });
 
 // Get single restaurant details (public: used by the QR menu too)
+// Full shop details, for people who work there. Returns null for anyone
+// else so owner email, GST number and settings stay private.
 export const get = query({
   args: { id: v.id("restaurants") },
   returns: v.union(v.object(restaurantFields), v.null()),
   handler: async (ctx, args) => {
+    const access = await getAccess(ctx, args.id);
+    if (!access) return null;
     const r = await ctx.db.get(args.id);
     if (!r) return null;
+    return { ...r, logoUrl: await logoUrlOf(ctx, r.logoStorageId) };
+  },
+});
 
-    let logoUrl: string | undefined;
-    if (r.logoStorageId) {
-      try {
-        logoUrl = (await ctx.storage.getUrl(r.logoStorageId)) ?? undefined;
-      } catch (error) {
-        console.error("Failed to get logo URL:", error);
-        logoUrl = undefined;
-      }
-    }
-
+// What customers on the QR menu may see: no owner, GST or settings fields.
+export const getPublic = query({
+  args: { id: v.id("restaurants") },
+  returns: v.union(
+    v.object({
+      _id: v.id("restaurants"),
+      name: v.string(),
+      address: v.string(),
+      phone: v.optional(v.string()),
+      currency: v.string(),
+      logoUrl: v.optional(v.string()),
+      themeColor: v.optional(v.string()),
+    }),
+    v.null()
+  ),
+  handler: async (ctx, args) => {
+    const r = await ctx.db.get(args.id);
+    if (!r) return null;
     return {
-      ...r,
-      logoUrl,
+      _id: r._id,
+      name: r.name,
+      address: r.address,
+      phone: r.phone,
+      currency: r.currency,
+      logoUrl: await logoUrlOf(ctx, r.logoStorageId),
+      themeColor: r.themeColor,
     };
   },
 });

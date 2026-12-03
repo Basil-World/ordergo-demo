@@ -15,6 +15,8 @@ export type TrackedOrder = {
   readyAt?: number;
   servedAt?: number;
   paidAt?: number;
+  offerTitle?: string;
+  offerDiscount?: number;
   orderNumber?: number;
 };
 
@@ -184,6 +186,12 @@ export function OrderTrackingView({ order, tableLabel, imageOf, format, onBack, 
               </li>
             ))}
           </ul>
+          {order.offerDiscount ? (
+            <div className="mt-4 flex items-center justify-between text-xs text-green-700">
+              <span>{order.offerTitle ?? "Offer discount"}</span>
+              <span className="font-semibold tabular-nums">-{format(order.offerDiscount)}</span>
+            </div>
+          ) : null}
           <div className="mt-5 flex items-center justify-between border-t border-neutral-100 pt-4">
             <span className="text-sm text-neutral-500">Total</span>
             <span className="text-xl font-bold tabular-nums">{format(order.totalAmount)}</span>

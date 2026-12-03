@@ -1,13 +1,46 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import { rateLimiter } from "../lib/rateLimits";
 import { orderPaymentFields, paymentMethodValidator } from "../lib/payments";
 import { mutation, query, MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability, requireShopMember } from "./permissions";
 import { canSetOrderStatus } from "../lib/roles";
+import { addDays, dayKey, restaurantTimeZone, startOfDay } from "../lib/time";
 
 // Limits for public orders from the QR menu.
 const MAX_ORDER_LINES = 50;
 const MAX_ITEM_QUANTITY = 99;
+
+// Next order number for the shop's current local day. Kept in one counter
+// document so two orders placed at the same moment cannot get the same
+// number (Convex retries one of the two conflicting mutations).
+async function nextOrderNumber(ctx: MutationCtx, restaurantId: Id<"restaurants">, now: number) {
+  const restaurant = await ctx.db.get(restaurantId);
+  const timeZone = restaurantTimeZone(restaurant);
+  const day = dayKey(now, timeZone);
+
+  const counter = await ctx.db
+    .query("orderCounters")
+    .withIndex("by_restaurant_day", (q) => q.eq("restaurantId", restaurantId).eq("day", day))
+    .unique();
+  if (counter) {
+    const next = counter.lastOrderNumber + 1;
+    await ctx.db.patch(counter._id, { lastOrderNumber: next });
+    return next;
+  }
+
+  // First order of the day under the counter. Carry on from orders already
+  // numbered today (shops that took orders before counters existed).
+  const todaysOrders = await ctx.db
+    .query("orders")
+    .withIndex("by_restaurant_created", (q) =>
+      q.eq("restaurantId", restaurantId).gte("createdAt", startOfDay(now, timeZone))
+    )
+    .collect();
+  const next = Math.max(0, ...todaysOrders.map((o) => o.orderNumber ?? 0)) + 1;
+  await ctx.db.insert("orderCounters", { restaurantId, day, lastOrderNumber: next });
+  return next;
+}
 
 // After payment the guests leave, so the table needs cleaning.
 async function flagTableForCleaning(ctx: MutationCtx, tableId: Id<"tables">) {
@@ -20,81 +53,143 @@ export const create = mutation({
   args: {
     restaurantId: v.id("restaurants"),
     tableId: v.id("tables"),
-    items: v.string(), // JSON: [{ itemId, quantity, ... }]
+    items: v.string(), // JSON: [{ itemId, quantity, kind?: "item" | "combo" }]
     // Ignored: the total is worked out from menu prices below. Kept so
     // older clients that still send it keep working.
     totalAmount: v.optional(v.number()),
     customerName: v.optional(v.string()),
+    offerId: v.optional(v.id("offers")),
   },
   returns: v.id("orders"),
   handler: async (ctx, args) => {
     // Public endpoint: trust only item ids and quantities from the client.
-    // Names and prices come from the menu, so a customer cannot change them.
+    // Names and prices come from the menu/offers, so a customer cannot change them.
     const table = await ctx.db.get(args.tableId);
     if (!table || table.restaurantId !== args.restaurantId || table.status !== "active") {
-      throw new Error("This table is not taking orders");
+      throw new ConvexError("This table is not taking orders");
     }
 
     let requested: unknown;
     try {
       requested = JSON.parse(args.items);
     } catch {
-      throw new Error("Invalid order items");
+      throw new ConvexError("Invalid order items");
     }
     if (!Array.isArray(requested) || requested.length === 0 || requested.length > MAX_ORDER_LINES) {
-      throw new Error("Invalid order items");
+      throw new ConvexError("Invalid order items");
     }
 
-    const quantities = new Map<string, number>();
+    const itemQuantities = new Map<string, number>();
+    const comboQuantities = new Map<string, number>();
     for (const line of requested) {
       const itemId = (line as { itemId?: unknown })?.itemId;
       const quantity = (line as { quantity?: unknown })?.quantity;
+      const kind = (line as { kind?: unknown })?.kind;
       if (typeof itemId !== "string" || !Number.isInteger(quantity) || (quantity as number) < 1) {
-        throw new Error("Invalid order items");
+        throw new ConvexError("Invalid order items");
       }
-      const total = (quantities.get(itemId) ?? 0) + (quantity as number);
-      if (total > MAX_ITEM_QUANTITY) throw new Error("Quantity too large");
-      quantities.set(itemId, total);
+      const targetMap = kind === "combo" ? comboQuantities : itemQuantities;
+      const total = (targetMap.get(itemId) ?? 0) + (quantity as number);
+      if (total > MAX_ITEM_QUANTITY) throw new ConvexError("Quantity too large");
+      targetMap.set(itemId, total);
     }
 
-    const lines: { itemId: Id<"menuItems">; name: string; price: number; quantity: number }[] = [];
-    for (const [rawId, quantity] of quantities) {
+    const lines: { itemId: string; name: string; price: number; quantity: number }[] = [];
+    for (const [rawId, quantity] of itemQuantities) {
       const itemId = ctx.db.normalizeId("menuItems", rawId);
       const item = itemId ? await ctx.db.get(itemId) : null;
       if (!item || item.restaurantId !== args.restaurantId) {
-        throw new Error("An item in your order is no longer on the menu");
+        throw new ConvexError("An item in your order is no longer on the menu");
       }
       if (!item.isAvailable) {
-        throw new Error(`${item.name} is not available right now`);
+        throw new ConvexError(`${item.name} is not available right now`);
       }
       lines.push({ itemId: item._id, name: item.name, price: item.price, quantity });
     }
-    const totalAmount =
+
+    for (const [rawId, quantity] of comboQuantities) {
+      const comboId = ctx.db.normalizeId("offers", rawId);
+      const combo = comboId ? await ctx.db.get(comboId) : null;
+      if (
+        !combo ||
+        combo.restaurantId !== args.restaurantId ||
+        combo.kind !== "combo" ||
+        !combo.isActive ||
+        combo.comboPrice === undefined
+      ) {
+        throw new ConvexError("A combo in your order is no longer available");
+      }
+      const componentNames: string[] = [];
+      for (const entry of combo.items ?? []) {
+        const component = await ctx.db.get(entry.itemId);
+        if (!component || component.restaurantId !== args.restaurantId || !component.isAvailable) {
+          throw new ConvexError(`${combo.title} is not available right now`);
+        }
+        componentNames.push(entry.quantity > 1 ? `${entry.quantity}× ${component.name}` : component.name);
+      }
+      const displayName =
+        componentNames.length > 0 ? `${combo.title} (${componentNames.join(" + ")})` : combo.title;
+      lines.push({ itemId: combo._id, name: displayName, price: combo.comboPrice, quantity });
+    }
+
+    const subtotal =
       Math.round(lines.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
+
+    let offerId: Id<"offers"> | undefined;
+    let offerTitle: string | undefined;
+    let offerDiscount: number | undefined;
+    let totalAmount = subtotal;
+
+    if (args.offerId) {
+      const offer = await ctx.db.get(args.offerId);
+      if (!offer || offer.restaurantId !== args.restaurantId || offer.kind !== "offer" || !offer.isActive) {
+        throw new ConvexError("This offer is no longer active");
+      }
+      if (offer.minOrderAmount !== undefined && subtotal < offer.minOrderAmount) {
+        throw new ConvexError(`Add more items to meet the minimum order for "${offer.title}"`);
+      }
+      if (offer.discountType === "percent" && offer.discountValue) {
+        offerDiscount = Math.round(subtotal * (offer.discountValue / 100) * 100) / 100;
+      } else if (offer.discountType === "fixed" && offer.discountValue) {
+        offerDiscount = Math.round(Math.min(subtotal, offer.discountValue) * 100) / 100;
+      }
+      if (offerDiscount !== undefined && offerDiscount > 0) {
+        offerId = offer._id;
+        offerTitle = offer.title;
+        totalAmount = Math.round(Math.max(0, subtotal - offerDiscount) * 100) / 100;
+      }
+    }
+
     const customerName = args.customerName?.trim().slice(0, 60) || undefined;
 
-    // Calculate daily order number
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const startOfDay = todayStart.getTime();
+    // Checked last, so rejected requests do not use up the allowance.
+    for (const [name, key] of [
+      ["qrOrderPerTable", args.tableId],
+      ["qrOrderPerShop", args.restaurantId],
+    ] as const) {
+      const status = await rateLimiter.limit(ctx, name, { key });
+      if (!status.ok) {
+        const minutes = Math.max(1, Math.ceil(status.retryAfter / 60000));
+        throw new ConvexError(
+          `Too many orders right now. Please try again in ${minutes} minute${minutes === 1 ? "" : "s"}, or ask a waiter.`
+        );
+      }
+    }
 
-    const todayOrdersCount = await ctx.db
-      .query("orders")
-      .withIndex("by_restaurant_created", (q) =>
-        q.eq("restaurantId", args.restaurantId).gte("createdAt", startOfDay)
-      )
-      .collect();
-
-    const orderNumber = todayOrdersCount.length + 1;
+    const now = Date.now();
+    const orderNumber = await nextOrderNumber(ctx, args.restaurantId, now);
 
     return await ctx.db.insert("orders", {
       restaurantId: args.restaurantId,
       tableId: args.tableId,
       items: JSON.stringify(lines),
       totalAmount,
+      offerId,
+      offerTitle,
+      offerDiscount,
       customerName,
       status: "pending",
-      createdAt: Date.now(),
+      createdAt: now,
       orderNumber,
     });
   },
@@ -125,6 +220,9 @@ const orderValidator = v.object({
   paidAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   ...orderPaymentFields,
+  offerId: v.optional(v.id("offers")),
+  offerTitle: v.optional(v.string()),
+  offerDiscount: v.optional(v.number()),
   orderNumber: v.optional(v.number()),
 });
 
@@ -195,11 +293,46 @@ export const updateStatus = mutation({
   },
 });
 
+// Public: the customer's order tracking page. Only the fields that page
+// shows, and only when the order belongs to the table in the link.
 export const get = query({
-  args: { orderId: v.id("orders") },
-  returns: v.union(orderValidator, v.null()),
+  args: { orderId: v.id("orders"), tableId: v.id("tables") },
+  returns: v.union(
+    v.object({
+      _id: v.id("orders"),
+      status: orderValidator.fields.status,
+      items: v.string(),
+      totalAmount: v.number(),
+      customerName: v.optional(v.string()),
+      offerTitle: v.optional(v.string()),
+      offerDiscount: v.optional(v.number()),
+      orderNumber: v.optional(v.number()),
+      createdAt: v.number(),
+      preparingAt: v.optional(v.number()),
+      readyAt: v.optional(v.number()),
+      servedAt: v.optional(v.number()),
+      paidAt: v.optional(v.number()),
+    }),
+    v.null()
+  ),
   handler: async (ctx, args) => {
-    return await ctx.db.get(args.orderId);
+    const order = await ctx.db.get(args.orderId);
+    if (!order || order.tableId !== args.tableId) return null;
+    return {
+      _id: order._id,
+      status: order.status,
+      items: order.items,
+      totalAmount: order.totalAmount,
+      customerName: order.customerName,
+      offerTitle: order.offerTitle,
+      offerDiscount: order.offerDiscount,
+      orderNumber: order.orderNumber,
+      createdAt: order.createdAt,
+      preparingAt: order.preparingAt,
+      readyAt: order.readyAt,
+      servedAt: order.servedAt,
+      paidAt: order.paidAt,
+    };
   },
 });
 
@@ -229,6 +362,9 @@ const orderWithTableValidator = v.object({
   paidAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   ...orderPaymentFields,
+  offerId: v.optional(v.id("offers")),
+  offerTitle: v.optional(v.string()),
+  offerDiscount: v.optional(v.number()),
   orderNumber: v.optional(v.number()),
   tableNumber: v.number(),
   tableLabel: v.string(),
@@ -295,34 +431,27 @@ export const getOrdersForBilling = query({
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "billing");
 
-    const now = new Date();
+    // Day boundaries in the shop's own time zone, not the server's (UTC).
+    const timeZone = restaurantTimeZone(await ctx.db.get(args.restaurantId));
+    const todayStart = startOfDay(Date.now(), timeZone);
+    const [year, month, day] = dayKey(todayStart, timeZone).split("-").map(Number);
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 = Sunday
     let startDate = 0;
     let endDate = Infinity;
 
-    const getStartOfDay = (d: Date) => {
-      const newD = new Date(d);
-      newD.setHours(0, 0, 0, 0);
-      return newD.getTime();
-    };
-
     switch (args.dateRange) {
       case "today":
-        startDate = getStartOfDay(now);
+        startDate = todayStart;
         break;
       case "yesterday":
-        const yesterday = new Date(now);
-        yesterday.setDate(yesterday.getDate() - 1);
-        startDate = getStartOfDay(yesterday);
-        endDate = getStartOfDay(now);
+        startDate = addDays(todayStart, -1, timeZone);
+        endDate = todayStart;
         break;
       case "week":
-        const weekStart = new Date(now);
-        weekStart.setDate(now.getDate() - now.getDay());
-        startDate = getStartOfDay(weekStart);
+        startDate = addDays(todayStart, -weekday, timeZone);
         break;
       case "month":
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        startDate = monthStart.getTime();
+        startDate = addDays(todayStart, 1 - day, timeZone);
         break;
       case "all":
         startDate = 0;

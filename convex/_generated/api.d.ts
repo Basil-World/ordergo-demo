@@ -19,6 +19,7 @@ import type * as functions_manage_reset from "../functions/manage/reset.js";
 import type * as functions_manage_restraunts_foodstory from "../functions/manage/restraunts/foodstory.js";
 import type * as functions_manage_seed from "../functions/manage/seed.js";
 import type * as functions_menu from "../functions/menu.js";
+import type * as functions_offers from "../functions/offers.js";
 import type * as functions_orders from "../functions/orders.js";
 import type * as functions_pages from "../functions/pages.js";
 import type * as functions_permissions from "../functions/permissions.js";
@@ -31,8 +32,10 @@ import type * as lib_demoAccounts from "../lib/demoAccounts.js";
 import type * as lib_demoMode from "../lib/demoMode.js";
 import type * as lib_email from "../lib/email.js";
 import type * as lib_payments from "../lib/payments.js";
+import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_roles from "../lib/roles.js";
 import type * as lib_themes from "../lib/themes.js";
+import type * as lib_time from "../lib/time.js";
 
 import type {
   ApiFromModules,
@@ -52,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   "functions/manage/restraunts/foodstory": typeof functions_manage_restraunts_foodstory;
   "functions/manage/seed": typeof functions_manage_seed;
   "functions/menu": typeof functions_menu;
+  "functions/offers": typeof functions_offers;
   "functions/orders": typeof functions_orders;
   "functions/pages": typeof functions_pages;
   "functions/permissions": typeof functions_permissions;
@@ -64,8 +68,10 @@ declare const fullApi: ApiFromModules<{
   "lib/demoMode": typeof lib_demoMode;
   "lib/email": typeof lib_email;
   "lib/payments": typeof lib_payments;
+  "lib/rateLimits": typeof lib_rateLimits;
   "lib/roles": typeof lib_roles;
   "lib/themes": typeof lib_themes;
+  "lib/time": typeof lib_time;
 }>;
 
 /**
@@ -96,4 +102,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

@@ -9,9 +9,12 @@ import { toast } from "sonner";
 interface UseImageUploadProps {
   onUploadComplete?: (storageId: Id<"_storage">, url: string) => void;
   initialPreviewUrl?: string;
+  // The shop the image belongs to. Leave out only for a new shop's logo
+  // (super admins only).
+  restaurantId?: Id<"restaurants">;
 }
 
-export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImageUploadProps = {}) {
+export function useImageUpload({ onUploadComplete, initialPreviewUrl, restaurantId }: UseImageUploadProps = {}) {
   const generateUploadUrl = useMutation(api.functions.storage.generateUploadUrl);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -98,7 +101,7 @@ export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImage
     setIsUploading(true);
     try {
         // 1. Generate Upload URL
-        const postUrl = await generateUploadUrl();
+        const postUrl = await generateUploadUrl({ restaurantId });
         
         // 2. Compress
         const compressedBlob = await compressImage(file);
@@ -138,7 +141,7 @@ export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImage
         await uploadToConvex(file);
       }
     },
-    [generateUploadUrl, onUploadComplete]
+    [generateUploadUrl, onUploadComplete, restaurantId]
   );
 
   const handleRemove = useCallback(() => {

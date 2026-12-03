@@ -8,7 +8,44 @@ export type CartItem = {
   name: string;
   price: number;
   quantity: number;
+  kind?: "item" | "combo";
+  imageUrl?: string;
 };
+
+export type PublicOffer = {
+  _id: string;
+  kind: "offer" | "combo";
+  title: string;
+  description?: string;
+  badgeText?: string;
+  comboPrice?: number;
+  discountType?: "none" | "percent" | "fixed";
+  discountValue?: number;
+  minOrderAmount?: number;
+  imageUrl?: string;
+  comboItems: {
+    itemId: string;
+    name: string;
+    price: number;
+    quantity: number;
+    isAvailable: boolean;
+    imageUrl?: string;
+  }[];
+  originalPrice: number;
+  allItemsAvailable: boolean;
+};
+
+export function computeOfferDiscount(offer: PublicOffer | undefined, subtotal: number): number {
+  if (!offer || offer.kind !== "offer" || subtotal <= 0) return 0;
+  if (offer.minOrderAmount !== undefined && subtotal < offer.minOrderAmount) return 0;
+  if (offer.discountType === "percent" && offer.discountValue) {
+    return Math.round(subtotal * (offer.discountValue / 100) * 100) / 100;
+  }
+  if (offer.discountType === "fixed" && offer.discountValue) {
+    return Math.round(Math.min(subtotal, offer.discountValue) * 100) / 100;
+  }
+  return 0;
+}
 
 export type MenuItem = {
   _id: string;

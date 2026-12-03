@@ -114,6 +114,7 @@ export const PAGE_CAPABILITY: Record<string, Capability> = {
   billing: "billing",
   cleaning: "cleaning",
   menu: "menu",
+  offers: "menu",
   staff: "staff",
   "qr-codes": "tables",
 };

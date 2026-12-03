@@ -3,6 +3,7 @@ import { orderPaymentFields } from "../lib/payments";
 import { query } from "../_generated/server";
 import { requireCapability } from "./permissions";
 import { tableValidator } from "./tables";
+import { addDays, restaurantTimeZone, startOfDay } from "../lib/time";
 
 type OrderItem = {
     itemId: string;
@@ -95,9 +96,8 @@ export const getDashboardData = query({
     }),
     handler: async (ctx, args) => {
         await requireCapability(ctx, args.restaurantId, "dashboard");
-        const defaultToday = new Date();
-        defaultToday.setHours(0, 0, 0, 0);
-        const todayStart = args.from ?? defaultToday.getTime();
+        const timeZone = restaurantTimeZone(await ctx.db.get(args.restaurantId));
+        const todayStart = args.from ?? startOfDay(Date.now(), timeZone);
         const todayEnd = args.to ?? (todayStart + 24 * 60 * 60 * 1000);
 
         // Week starts 7 days ago from todayStart
@@ -109,14 +109,12 @@ export const getDashboardData = query({
         // Pre-compute daily buckets for week
         const dailyBuckets: { start: number; end: number; label: string }[] = [];
         for (let i = 6; i >= 0; i--) {
-            const dayStart = new Date(todayStart);
-            dayStart.setDate(dayStart.getDate() - i);
-            const dayEnd = new Date(dayStart);
-            dayEnd.setDate(dayEnd.getDate() + 1);
+            const dayStart = addDays(todayStart, -i, timeZone);
             dailyBuckets.push({
-                start: dayStart.getTime(),
-                end: dayEnd.getTime(),
-                label: dayStart.toLocaleDateString("en", { weekday: "short" }),
+                start: dayStart,
+                end: addDays(dayStart, 1, timeZone),
+                // Weekday in the shop's zone; the server runs in UTC.
+                label: new Date(dayStart).toLocaleDateString("en", { weekday: "short", timeZone }),
             });
         }
 
@@ -413,6 +411,9 @@ const orderValidator = v.object({
     paidAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
     ...orderPaymentFields,
+    offerId: v.optional(v.id("offers")),
+    offerTitle: v.optional(v.string()),
+    offerDiscount: v.optional(v.number()),
     orderNumber: v.optional(v.number()),
     tableNumber: v.number(),
     tableLabel: v.string(),

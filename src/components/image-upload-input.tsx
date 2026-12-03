@@ -11,6 +11,7 @@ interface ImageUploadInputProps {
   onUploadComplete: (storageId: Id<"_storage">, url: string) => void;
   onRemove: () => void;
   className?: string;
+  restaurantId?: Id<"restaurants">;
 }
 
 export function ImageUploadInput({
@@ -18,6 +19,7 @@ export function ImageUploadInput({
   onUploadComplete,
   onRemove,
   className,
+  restaurantId,
 }: ImageUploadInputProps) {
   const {
     previewUrl,
@@ -29,6 +31,7 @@ export function ImageUploadInput({
   } = useImageUpload({
     onUploadComplete,
     initialPreviewUrl,
+    restaurantId,
   });
 
   const handleClear = () => {
