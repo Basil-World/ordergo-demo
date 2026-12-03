@@ -1,20 +1,29 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Download, X } from 'lucide-react'
+
+const noSubscribe = () => () => {}
 
 export function PWAInstallPrompt() {
   const pathname = usePathname()
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null)
   const [showPrompt, setShowPrompt] = useState(false)
-  const [isIOS, setIsIOS] = useState(false)
-  const [isStandalone, setIsStandalone] = useState(false)
+  // Read from the browser; false during server rendering.
+  const isIOS = useSyncExternalStore(
+    noSubscribe,
+    () => /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream,
+    () => false
+  )
+  const isStandalone = useSyncExternalStore(
+    noSubscribe,
+    () => window.matchMedia('(display-mode: standalone)').matches,
+    () => false
+  )
 
   useEffect(() => {
-    setIsStandalone(window.matchMedia('(display-mode: standalone)').matches)
-    setIsIOS(/iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream)
 
     const handleBeforeInstallPrompt = (e: any) => {
       e.preventDefault()
@@ -62,8 +71,8 @@ export function PWAInstallPrompt() {
         </p>
         <ol className="text-sm text-muted-foreground space-y-1 mb-3">
           <li>1. Tap the Share button <span className="inline-block">⎋</span></li>
-          <li>2. Scroll down and tap "Add to Home Screen" <span className="inline-block">➕</span></li>
-          <li>3. Tap "Add" to confirm</li>
+          <li>2. Scroll down and tap &ldquo;Add to Home Screen&rdquo; <span className="inline-block">➕</span></li>
+          <li>3. Tap &ldquo;Add&rdquo; to confirm</li>
         </ol>
       </div>
     )

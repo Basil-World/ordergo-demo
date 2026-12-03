@@ -194,12 +194,12 @@ All collections have appropriate indexes for efficient querying:
 | `src/app/ConvexClientProvider.tsx`                            | Convex + Auth provider wrapper              |
 | `convex/_generated/*`                                         | Auto-generated (NEVER EDIT)                 |
 | `AGENTS.md`                                                   | Detailed architecture documentation         |
-| `.windsurf/rules/role-system.md`                              | Permission system details                   |
-| `.windsurf/rules/convex_rules.md`                             | Convex development best practices           |
-| `GUIDE.md`                                                    | Complete architecture and development guide |
+| `convex/lib/roles.ts`                                         | Role capabilities shared by Convex and UI   |
+| `docs/convex-rules.md`                                        | Convex development best practices           |
+| `docs/deployment.md`                                          | Production setup and environment variables  |
 | `src/app/(landing)/page.tsx`                                  | Public landing page                         |
 | `src/app/qr/[restaurantId]/[tableId]/QRMenuClient.tsx`        | Customer ordering interface                 |
-| `src/app/manage/[restaurantId]/dashboard/DashboardClient.tsx` | Admin dashboard with analytics              |
+| `src/app/manage/[restaurantId]/(home-ops)/dashboard/DashboardClient.tsx` | Admin dashboard with analytics |
 | `convex/functions/analytics.ts`                               | Analytics calculations for reports          |
 
 ## Environment Configuration

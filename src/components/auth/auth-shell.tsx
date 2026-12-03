@@ -88,11 +88,7 @@ export function FormMessage({ tone, children }: { tone: "error" | "success"; chi
     );
 }
 
-// Only same-site paths, so ?redirect= cannot send people to another site.
-export function safeRedirect(value: string | null, fallback = "/manage") {
-    if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return fallback;
-    return value;
-}
+export { safeRedirect } from "@/lib/safe-redirect";
 
 export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 export const GOOGLE_SIGN_IN = process.env.NEXT_PUBLIC_GOOGLE_SIGN_IN === "true";

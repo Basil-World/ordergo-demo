@@ -242,7 +242,7 @@ export default function QRCodesPage() {
           <DialogHeader>
             <DialogTitle>Delete Table</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete "{tableToDelete?.label}"? This action cannot be undone.
+              Are you sure you want to delete &ldquo;{tableToDelete?.label}&rdquo;? This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -60,7 +60,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-xl font-semibold">Real-time Dashboard</h3>
               <p className="text-muted-foreground">
-                Kitchen and staff get instant updates. Manage order status from "Preparing" to "Served" with a click.
+                Kitchen and staff get instant updates. Manage order status from &ldquo;Preparing&rdquo; to &ldquo;Served&rdquo; with a click.
               </p>
             </div>
             <div className="bg-background p-6 rounded-xl border shadow-sm space-y-4">

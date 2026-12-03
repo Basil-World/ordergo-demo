@@ -1,0 +1,109 @@
+# Deploying OrderGo to production
+
+OrderGo has two halves that are deployed separately:
+
+- **Convex** (`convex/`): database, functions, auth. One deployment per environment.
+- **Next.js** (`src/`): the website. Hosted on Vercel (or any Node host).
+
+Keep at least two Convex deployments and never point production at the dev one:
+
+| Environment | Convex deployment | Next.js | `DEMO_MODE` |
+| --- | --- | --- | --- |
+| Development | your dev deployment (`npx convex dev`) | `pnpm dev` on localhost | `true` if you want demo logins |
+| Production | the project's **production** deployment | Vercel production | never set |
+| Demo (optional) | a separate project or preview deployment | its own Vercel project | `true` |
+
+## 1. One-time setup
+
+### Rotate the auth secret
+
+`noel.env` (with `BETTER_AUTH_SECRET`) was committed to the repository in the past, so treat that value as public. Use a new secret for every deployment:
+
+```bash
+openssl rand -base64 32
+```
+
+### Email (Resend)
+
+Verification and password-reset emails go through [Resend](https://resend.com).
+
+1. Create an account and verify the domain you will send from (DNS records).
+2. Create an API key.
+
+Without `RESEND_API_KEY` no emails are sent and nobody can confirm their email, so production sign-up will not work.
+
+### Google sign-in (optional)
+
+1. In Google Cloud Console create an OAuth client (type "Web application").
+2. Authorized redirect URI: `https://<your-site>/api/auth/callback/google`
+3. Keep the client ID and secret for step 2.
+
+### Error reporting (optional)
+
+Create a Sentry project (platform: Next.js) and copy its DSN. For errors inside Convex functions, connect Sentry in the Convex dashboard under **Settings -> Integrations** (needs a paid Convex plan).
+
+## 2. Convex production variables
+
+Set these on the **production** deployment (`--prod`), from the repository root:
+
+```bash
+npx convex env set --prod SITE_URL https://<your-site>
+npx convex env set --prod BETTER_AUTH_SECRET <new secret>
+npx convex env set --prod AUTH_PROXY_SECRET <openssl rand -hex 24>
+npx convex env set --prod RESEND_API_KEY re_...
+npx convex env set --prod EMAIL_FROM "OrderGo <no-reply@your-domain.com>"
+# optional
+npx convex env set --prod GOOGLE_CLIENT_ID ...
+npx convex env set --prod GOOGLE_CLIENT_SECRET ...
+npx convex env set --prod DEFAULT_TIME_ZONE Asia/Kolkata
+```
+
+Do **not** set `DEMO_MODE` on production. Check with `npx convex env list --prod`.
+
+## 3. Vercel project
+
+1. Import the GitHub repository into Vercel.
+2. **Build command:** `npx convex deploy --cmd 'pnpm build'`
+   This deploys the Convex functions to production first, then builds the site with `NEXT_PUBLIC_CONVEX_URL` filled in automatically.
+3. **Environment variables** (Production):
+
+| Name | Value |
+| --- | --- |
+| `CONVEX_DEPLOY_KEY` | Convex dashboard -> production deployment -> Settings -> Deploy keys |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | `https://<production-deployment>.convex.site` |
+| `AUTH_PROXY_SECRET` | same value as on Convex |
+| `NEXT_PUBLIC_GOOGLE_SIGN_IN` | `true` only if Google is configured |
+| `NEXT_PUBLIC_SENTRY_DSN` | optional |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | `production` (optional) |
+
+Leave `NEXT_PUBLIC_DEMO_MODE` unset.
+
+4. Add your domain in Vercel and make sure `SITE_URL` on Convex matches it exactly (including `https://`).
+
+## 4. First sign-in
+
+1. Open `https://<your-site>/signup` and create an account with one of the emails in `super-admin.ts`. Confirm the email from your inbox.
+2. As super admin, create each restaurant and enter its owner's email.
+3. Owners sign up the same way, then add managers and staff on the Staff page. Staff can only create an account after they have been added.
+
+If you are moving data from an older deployment, run the role migration once:
+
+```bash
+npx convex run --prod functions/manage/migrations:migrateStaffRoles
+```
+
+## 5. Every release
+
+- Pull requests run lint, typecheck, unit tests and a build (`.github/workflows/ci.yml`).
+- Merging to the branch Vercel deploys from runs `convex deploy` and the build.
+- Schema changes must be backwards compatible with the data already in production; Convex refuses a deploy whose schema does not match existing documents.
+
+## Scripts that change data
+
+These are internal Convex functions; only someone with deploy access can run them, and never on production unless you mean it:
+
+| Command | What it does |
+| --- | --- |
+| `npx convex run functions/manage/demo:seedDemoAccounts` | demo shop and one login per role (needs `DEMO_MODE=true`) |
+| `npx convex run functions/manage/demo:seedDemoOrders` | sample orders in the demo shop |
+| `npx convex run functions/manage/reset:resetEverything` | **deletes all data and accounts** |

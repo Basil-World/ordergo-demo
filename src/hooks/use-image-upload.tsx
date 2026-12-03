@@ -23,11 +23,13 @@ export function useImageUpload({ onUploadComplete, initialPreviewUrl, restaurant
   const [isUploading, setIsUploading] = useState(false);
   const [storageId, setStorageId] = useState<Id<"_storage"> | null>(null);
 
-  useEffect(() => {
-    if (initialPreviewUrl) {
-      setPreviewUrl(initialPreviewUrl);
-    }
-  }, [initialPreviewUrl]);
+  // Show a new initial image when the caller passes one (e.g. opening the
+  // editor for another item). Adjusted during render, not in an effect.
+  const [lastInitialUrl, setLastInitialUrl] = useState(initialPreviewUrl);
+  if (initialPreviewUrl !== lastInitialUrl) {
+    setLastInitialUrl(initialPreviewUrl);
+    if (initialPreviewUrl) setPreviewUrl(initialPreviewUrl);
+  }
 
   const handleThumbnailClick = useCallback(() => {
     fileInputRef.current?.click();

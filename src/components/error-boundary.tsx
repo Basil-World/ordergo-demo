@@ -1,6 +1,7 @@
 "use client"
 
 import React, { Component, ErrorInfo, ReactNode } from "react"
+import * as Sentry from "@sentry/nextjs"
 import { handleError } from "@/lib/error-handler"
 
 interface Props {
@@ -21,6 +22,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    Sentry.captureException(error, { contexts: { react: { componentStack: errorInfo.componentStack } } })
     handleError(error, "An unexpected error occurred")
     console.error("Uncaught error:", error, errorInfo)
   }
