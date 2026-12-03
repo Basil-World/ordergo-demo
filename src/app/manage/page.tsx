@@ -47,6 +47,7 @@ import { isSuperAdminEmail } from "../../../super-admin";
 
 import { ImageUploadInput } from "@/components/image-upload-input";
 import { ROLE_LABELS } from "@/../convex/lib/roles";
+import { DEFAULT_PLAN, PLAN_DESCRIPTIONS, PLAN_LABELS, PLANS, planOf, type Plan } from "@/../convex/lib/plans";
 import {
     DEFAULT_RESTAURANT_THEME,
     RESTAURANT_THEMES,
@@ -62,6 +63,7 @@ const createRestaurantSchema = z.object({
     ownerName: z.string().min(2, "Owner name required"),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
     themeColor: z.string().optional(),
+    plan: z.enum(PLANS),
 });
 
 const editRestaurantSchema = z.object({
@@ -72,7 +74,43 @@ const editRestaurantSchema = z.object({
     ownerName: z.string(),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
     themeColor: z.string().optional(),
+    plan: z.enum(PLANS),
 });
+
+// Which features a cafe gets. Only super admins see and change this.
+function PlanPicker({ value, onChange }: { value: Plan; onChange: (value: Plan) => void }) {
+    return (
+        <div className="grid gap-2" role="radiogroup">
+            {PLANS.map((plan) => {
+                const selected = value === plan;
+                return (
+                    <button
+                        key={plan}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => onChange(plan)}
+                        className={`flex items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
+                            selected ? "border-foreground bg-muted" : "border-border hover:bg-muted/50"
+                        }`}
+                    >
+                        <span
+                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"
+                            }`}
+                        >
+                            {selected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                        </span>
+                        <span className="min-w-0">
+                            <span className="block text-sm font-semibold">{PLAN_LABELS[plan]}</span>
+                            <span className="block text-xs text-muted-foreground">{PLAN_DESCRIPTIONS[plan]}</span>
+                        </span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
 
 function ThemeColorPicker({
     value,
@@ -128,6 +166,7 @@ export default function AdminDashboard() {
             ownerName: "",
             logoStorageId: undefined,
             themeColor: DEFAULT_RESTAURANT_THEME,
+            plan: DEFAULT_PLAN,
         },
     });
 
@@ -273,6 +312,19 @@ export default function AdminDashboard() {
                                                 </FormItem>
                                             )}
                                         />
+                                        <FormField
+                                            control={form.control}
+                                            name="plan"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Plan</FormLabel>
+                                                    <FormControl>
+                                                        <PlanPicker value={field.value} onChange={field.onChange} />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
                                         <DialogFooter>
                                             <Button type="submit">Create</Button>
                                         </DialogFooter>
@@ -330,6 +382,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             ownerName: restaurant.ownerName ?? "",
             logoStorageId: restaurant.logoStorageId,
             themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
+            plan: planOf(restaurant),
         },
     });
 
@@ -344,6 +397,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 ownerName: values.ownerName,
                 logoStorageId: values.logoStorageId,
                 themeColor: values.themeColor || DEFAULT_RESTAURANT_THEME,
+                plan: values.plan,
             });
             handleSuccess("Restaurant updated successfully");
             setIsEditOpen(false);
@@ -369,7 +423,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             className="hover:bg-muted/50 transition-colors relative group overflow-hidden"
             style={{ borderTopWidth: "4px", borderTopColor: cardTheme.hex }}
         >
-            <Link href={homeHref(restaurant._id, restaurant.myRole)} className="absolute inset-0 z-0" />
+            <Link href={homeHref(restaurant._id, restaurant.myRole, planOf(restaurant))} className="absolute inset-0 z-0" />
             {isSuperAdmin && (
                 <div className="absolute top-3 right-3 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
@@ -387,6 +441,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                         ownerName: restaurant.ownerName ?? "",
                                         logoStorageId: restaurant.logoStorageId,
                                         themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
+                                        plan: planOf(restaurant),
                                     });
                                 }}
                                 className="h-8 w-8 bg-background/80 backdrop-blur-sm"
@@ -503,6 +558,22 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                             </FormItem>
                                         )}
                                     />
+                                    <FormField
+                                        control={editForm.control}
+                                        name="plan"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Plan</FormLabel>
+                                                <FormControl>
+                                                    <PlanPicker value={field.value} onChange={field.onChange} />
+                                                </FormControl>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Moving to a smaller plan hides features but keeps the cafe&apos;s data.
+                                                </p>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
                                     <DialogFooter>
                                         <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
                                             Cancel
@@ -564,6 +635,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             <CardContent className="relative z-10 pointer-events-none text-sm text-muted-foreground space-y-1">
                 <p>Owner: {restaurant.ownerName || restaurant.ownerEmail || "Not assigned"}</p>
                 <p>Your role: {ROLE_LABELS[restaurant.myRole as keyof typeof ROLE_LABELS]}</p>
+                <p>Plan: {PLAN_LABELS[planOf(restaurant)]}</p>
             </CardContent>
         </Card>
     );

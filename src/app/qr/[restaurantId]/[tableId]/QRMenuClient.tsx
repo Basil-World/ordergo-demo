@@ -195,7 +195,7 @@ export default function QRMenuClient() {
 
     return (
         <Shell>
-            {view === "menu" ? (
+            {view === "menu" || !restaurant.canOrder ? (
                 <MenuView
                     restaurant={restaurant}
                     tableLabel={table?.label}
@@ -212,6 +212,7 @@ export default function QRMenuClient() {
                     onToggleOffer={toggleOffer}
                     onOpenOrder={() => openView("order")}
                     onOpenInfo={() => setInfoOpen(true)}
+                    canOrder={restaurant.canOrder}
                 />
             ) : (
                 <OrderView

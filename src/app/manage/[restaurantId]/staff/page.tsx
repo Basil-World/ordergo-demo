@@ -36,7 +36,8 @@ import { Badge } from "@/components/ui/badge";
 import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Switch } from "@/components/ui/switch";
-import { useShopRole } from "@/hooks/use-shop-role";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { canManageRoleInShop, planAllowsRole } from "@/../convex/lib/plans";
 import { canManageRole, ROLE_LABELS, SHOP_ROLES, type ShopRole } from "@/../convex/lib/roles";
 
 const staffSchema = z.object({
@@ -51,9 +52,11 @@ export default function StaffPage() {
   const restaurantId = params.restaurantId as Id<"restaurants">;
 
   const staff = useQuery(api.functions.staff.list, { restaurantId });
-  const myRole = useShopRole(restaurantId);
-  // Managers handle cashier/waiter/kitchen/cleaner; only owners appoint managers.
-  const assignableRoles = SHOP_ROLES.filter((r) => canManageRole(myRole, r));
+  const access = useShopAccess(restaurantId);
+  const myRole = access?.role;
+  // Managers handle cashier/waiter/kitchen/cleaner; only owners appoint
+  // managers. Menu-only cafes have managers only.
+  const assignableRoles = access ? SHOP_ROLES.filter((r) => canManageRoleInShop(access.role, access.plan, r)) : [];
   const addStaff = useMutation(api.functions.staff.add);
   const removeStaff = useMutation(api.functions.staff.remove);
   const updateStaff = useMutation(api.functions.staff.update);
@@ -250,6 +253,14 @@ export default function StaffPage() {
                 <span className={`px-3 py-1 rounded-full text-xs font-medium ${member.role === 'manager' ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300'}`}>
                   {ROLE_LABELS[member.role as ShopRole]}
                 </span>
+                {access && !planAllowsRole(access.plan, member.role as ShopRole) && (
+                  <span
+                    className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-white/10 text-gray-500"
+                    title="This role is not part of the cafe's plan, so this person cannot sign in here until the plan changes."
+                  >
+                    Not in plan
+                  </span>
+                )}
                 <div
                   className={`w-3 h-3 rounded-full ${(member.isActive ?? true) ? "bg-green-500" : "bg-gray-300"}`}
                   title={(member.isActive ?? true) ? "Active" : "Inactive"}

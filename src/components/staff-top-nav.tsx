@@ -8,7 +8,7 @@ import { api } from "@/../convex/_generated/api";
 import { Broom, ChefHat } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Id } from "@/../convex/_generated/dataModel";
-import { useShopRole } from "@/hooks/use-shop-role";
+import { useShopAccess } from "@/hooks/use-shop-role";
 import { OPS_PAGES, opsPagesFor } from "@/lib/shop-nav";
 import { STAFF_PANEL_ACTION_ID } from "@/components/staff-panel-action";
 
@@ -18,11 +18,11 @@ interface StaffTopNavProps {
 
 export function StaffTopNav({ restaurantId }: StaffTopNavProps) {
     const pathname = usePathname();
-    const role = useShopRole(restaurantId);
+    const access = useShopAccess(restaurantId);
     // Same query the manage layout already runs, so this comes from cache.
     const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
 
-    const tabs = opsPagesFor(role).map((page) => ({
+    const tabs = opsPagesFor(access?.role, access?.plan).map((page) => ({
         label: page.label,
         href: `/manage/${restaurantId}/${page.segment}`,
     }));

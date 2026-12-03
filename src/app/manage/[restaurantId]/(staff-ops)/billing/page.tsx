@@ -59,6 +59,7 @@ import {
 import { OrderProgress } from "@/components/order-progress";
 import { ExpandableCard } from "@/components/expandable-card";
 import BillingSettingsDialog from "./BillingSettingsDialog";
+import { planHasGst, planOf } from "@/../convex/lib/plans";
 import { PAYMENT_BUTTONS, PaymentDialog, type PayableOrder } from "./PaymentDialog";
 import { DayCloseDialog } from "./DayCloseDialog";
 import {
@@ -670,9 +671,11 @@ function PaidActions({
         <Button variant="outline" onClick={() => shareReceipt(billOrders, restaurant)} className="rounded-xl">
           <Share2 className="h-4 w-4" /> Share
         </Button>
-        <Button variant="outline" onClick={() => setGstOpen(true)} className="rounded-xl">
-          <FileText className="h-4 w-4" /> GST invoice
-        </Button>
+        {planHasGst(planOf(restaurant)) && (
+          <Button variant="outline" onClick={() => setGstOpen(true)} className="rounded-xl">
+            <FileText className="h-4 w-4" /> GST invoice
+          </Button>
+        )}
         <Button
           variant="ghost"
           onClick={() => (paidEarlier || billOrders.length > 1 ? setConfirmUndo(true) : undo())}

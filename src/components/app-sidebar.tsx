@@ -13,10 +13,11 @@ import { Id } from "@/../convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { authClient } from "@/lib/auth/auth-client";
-import { useShopRole } from "@/hooks/use-shop-role";
-import { can, ROLE_LABELS } from "@/../convex/lib/roles";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { canInShop } from "@/../convex/lib/plans";
+import { ROLE_LABELS } from "@/../convex/lib/roles";
 import { getRestaurantTheme } from "@/../convex/lib/themes";
-import { opsHref } from "@/lib/shop-nav";
+import { opsHref, opsPagesFor } from "@/lib/shop-nav";
 
 import {
   Sidebar,
@@ -39,7 +40,9 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
-  const role = useShopRole(restaurantId);
+  const access = useShopAccess(restaurantId);
+  const role = access?.role;
+  const plan = access?.plan;
   const theme = getRestaurantTheme(restaurant?.themeColor);
 
   const handleSignOut = async () => {
@@ -53,13 +56,14 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
       label: "Home",
       href: `/manage/${restaurantId}/dashboard`,
       icon: Home,
-      hidden: !can(role, "dashboard"),
+      hidden: !plan || !canInShop(role, plan, "dashboard"),
     },
     {
       label: "Cafe",
-      href: opsHref(restaurantId, role),
+      href: opsHref(restaurantId, role, plan),
       icon: ChefHat,
-      hidden: false,
+      // Menu-only cafes have no order boards.
+      hidden: opsPagesFor(role, plan).length === 0,
     },
     {
       label: "Settings",

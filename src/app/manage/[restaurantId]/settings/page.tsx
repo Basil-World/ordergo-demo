@@ -23,8 +23,9 @@ import { Switch } from "@/components/ui/switch";
 import { useTheme } from "next-themes";
 import { useState, useSyncExternalStore } from "react";
 import { useModeAnimation, ThemeAnimationType } from "react-theme-switch-animation";
-import { useShopRole } from "@/hooks/use-shop-role";
-import { can, ROLE_LABELS, type Capability } from "@/../convex/lib/roles";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { canInShop } from "@/../convex/lib/plans";
+import { ROLE_LABELS, type Capability } from "@/../convex/lib/roles";
 
 const noSubscription = () => () => {};
 
@@ -50,7 +51,7 @@ export default function SettingsPage() {
         onDarkModeChange: (isDark) => setTheme(isDark ? "dark" : "light"),
     });
 
-    const role = useShopRole(restaurantId);
+    const access = useShopAccess(restaurantId);
     const { data: session } = authClient.useSession();
     const user = session?.user;
 
@@ -80,7 +81,9 @@ export default function SettingsPage() {
             capability: "tables",
         },
     ];
-    const manageLinks = allManageLinks.filter((item) => !item.capability || can(role, item.capability));
+    const manageLinks = allManageLinks.filter(
+        (item) => !item.capability || (!!access && canInShop(access.role, access.plan, item.capability))
+    );
 
     const helpLinks: SettingsLink[] = [
         {
@@ -116,9 +119,9 @@ export default function SettingsPage() {
                     <p className="truncate text-lg font-semibold text-gray-900 dark:text-white">
                         {user?.name ?? "Signed in"}
                     </p>
-                    {role && (
+                    {access && (
                         <p className="truncate text-sm font-medium text-gray-600 dark:text-gray-300">
-                            {ROLE_LABELS[role]}
+                            {ROLE_LABELS[access.role]}
                         </p>
                     )}
                     {user?.email && (

@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
+import { planHasGst, planOf } from "@/../convex/lib/plans";
 
 interface BillingSettingsDialogProps {
     restaurant: {
@@ -30,6 +31,7 @@ interface BillingSettingsDialogProps {
         gstEnabled?: boolean;
         gstPercentage?: number;
         gstNumber?: string;
+        plan?: string;
     };
 }
 
@@ -46,6 +48,8 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
     const [gstNumber, setGstNumber] = useState(restaurant.gstNumber || "");
 
     const updateSettings = useMutation(api.functions.restaurants.updateSettings);
+    // GST settings are part of the GST plan only.
+    const showGst = planHasGst(planOf(restaurant));
 
     const handleSave = async () => {
         try {
@@ -55,9 +59,11 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
                 name,
                 address,
                 phone,
-                gstEnabled,
-                gstPercentage: gstEnabled && gstPercentage ? parseFloat(gstPercentage) : undefined,
-                gstNumber: gstEnabled ? gstNumber : undefined,
+                ...(showGst && {
+                    gstEnabled,
+                    gstPercentage: gstEnabled && gstPercentage ? parseFloat(gstPercentage) : undefined,
+                    gstNumber: gstEnabled ? gstNumber : undefined,
+                }),
             });
             toast.success("Billing settings updated");
             setOpen(false);
@@ -80,7 +86,7 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
                 <DialogHeader className="mb-4">
                     <DialogTitle className="text-xl font-bold text-center">Billing Settings</DialogTitle>
                     <DialogDescription className="text-center text-gray-500 dark:text-gray-400">
-                        Customize your invoice details and tax settings.
+                        {showGst ? "Customize your invoice details and tax settings." : "Customize your invoice details."}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-5 py-2">
@@ -113,6 +119,7 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
                         />
                     </div>
 
+                    {showGst && (
                     <div className="flex items-center space-x-3 p-3 bg-gray-50 dark:bg-white/5 rounded-xl border border-gray-100 dark:border-white/5">
                         <Switch
                             id="gst-mode"
@@ -123,7 +130,9 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
                         <Label htmlFor="gst-mode" className="font-medium cursor-pointer flex-1">Enable Additional GST / Tax</Label>
                     </div>
 
-                    {gstEnabled && (
+                    )}
+
+                    {showGst && gstEnabled && (
                         <div className="grid grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                             <div className="grid gap-2">
                                 <Label htmlFor="gst-percent" className="text-sm font-medium pl-1 text-gray-700 dark:text-gray-300">Tax %</Label>

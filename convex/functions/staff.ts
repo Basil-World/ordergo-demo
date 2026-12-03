@@ -3,12 +3,13 @@ import { mutation, query } from "../_generated/server";
 import { Doc } from "../_generated/dataModel";
 import {
   getUser,
-  getAccessRole,
+  getShopAccess,
   requireCapability,
   requireCanManageRole,
   requireShopMember,
 } from "./permissions";
 import { normalizeStaffRole } from "../lib/roles";
+import { planValidator } from "../lib/plans";
 
 export const shopRoleValidator = v.union(
   v.literal("manager"),
@@ -49,12 +50,11 @@ function toStaffMember(s: Doc<"staff">) {
 // The caller's role in this restaurant, or null if they have no access.
 export const myRole = query({
   args: { restaurantId: v.id("restaurants") },
-  returns: v.union(v.object({ role: accessRoleValidator }), v.null()),
+  returns: v.union(v.object({ role: accessRoleValidator, plan: planValidator }), v.null()),
   handler: async (ctx, args) => {
     const user = await getUser(ctx);
     if (!user?.email) return null;
-    const role = await getAccessRole(ctx, user.email, args.restaurantId);
-    return role ? { role } : null;
+    return await getShopAccess(ctx, user.email, args.restaurantId);
   },
 });
 

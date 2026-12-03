@@ -4,6 +4,7 @@ import { query } from "../_generated/server";
 import { requireCapability } from "./permissions";
 import { tableValidator } from "./tables";
 import { addDays, restaurantTimeZone, startOfDay } from "../lib/time";
+import { gstEnabledFor, planOf, planValidator } from "../lib/plans";
 
 type OrderItem = {
     itemId: string;
@@ -434,6 +435,8 @@ const restaurantValidator = v.object({
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
     themeColor: v.optional(v.string()),
+    timeZone: v.optional(v.string()),
+    plan: v.optional(planValidator),
 });
 
 export const getOrdersPageData = query({
@@ -475,7 +478,9 @@ export const getOrdersPageData = query({
                     tableLabel: table?.label ?? "Unknown",
                 };
             }),
-            restaurant: restaurant ? { ...restaurant, logoUrl } : null,
+            restaurant: restaurant
+                ? { ...restaurant, logoUrl, gstEnabled: gstEnabledFor(restaurant), plan: planOf(restaurant) }
+                : null,
             tables,
         };
     },
@@ -545,7 +550,9 @@ export const getBillingPageData = query({
                     tableLabel: table?.label ?? "Unknown",
                 };
             }),
-            restaurant: restaurant ? { ...restaurant, logoUrl } : null,
+            restaurant: restaurant
+                ? { ...restaurant, logoUrl, gstEnabled: gstEnabledFor(restaurant), plan: planOf(restaurant) }
+                : null,
             tables,
         };
     },

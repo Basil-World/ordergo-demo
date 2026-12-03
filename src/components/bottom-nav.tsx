@@ -5,9 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Id } from "@/../convex/_generated/dataModel";
-import { useShopRole } from "@/hooks/use-shop-role";
-import { can } from "@/../convex/lib/roles";
-import { opsHref } from "@/lib/shop-nav";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { canInShop } from "@/../convex/lib/plans";
+import { opsHref, opsPagesFor } from "@/lib/shop-nav";
 import { useRestaurantStore } from "@/lib/stores/restaurant-store";
 import { getRestaurantTheme } from "@/../convex/lib/themes";
 
@@ -20,7 +20,9 @@ interface BottomNavProps {
 
 export function BottomNav({ restaurantId }: BottomNavProps) {
   const pathname = usePathname();
-  const role = useShopRole(restaurantId);
+  const access = useShopAccess(restaurantId);
+  const role = access?.role;
+  const plan = access?.plan;
   const restaurant = useRestaurantStore((s) => s.getRestaurant(restaurantId));
   const theme = getRestaurantTheme(restaurant?.themeColor);
 
@@ -33,8 +35,8 @@ export function BottomNav({ restaurantId }: BottomNavProps) {
   const isSettingsActive = isActive(`/manage/${restaurantId}/menu`) || isActive(`/manage/${restaurantId}/qr-codes`) || isActive(`/manage/${restaurantId}/contact`) || isActive(`/manage/${restaurantId}/support`) || isActive(`/manage/${restaurantId}/profile`) || isActive(`/manage/${restaurantId}/settings`);
 
   const navItems = [
-    { label: "Home", href: `/manage/${restaurantId}/dashboard`, icon: Home, active: isHomeActive, hidden: !can(role, "dashboard") },
-    { label: "Cafe", href: opsHref(restaurantId, role), icon: ChefHat, active: isStaffActive, hidden: false },
+    { label: "Home", href: `/manage/${restaurantId}/dashboard`, icon: Home, active: isHomeActive, hidden: !plan || !canInShop(role, plan, "dashboard") },
+    { label: "Cafe", href: opsHref(restaurantId, role, plan), icon: ChefHat, active: isStaffActive, hidden: opsPagesFor(role, plan).length === 0 },
     { label: "Settings", href: `/manage/${restaurantId}/settings`, icon: Cog, active: isSettingsActive, hidden: false },
   ].filter((item) => !item.hidden);
 

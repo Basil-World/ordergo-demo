@@ -3,6 +3,7 @@ import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
 import { accessRoleValidator } from "./staff";
+import { gstEnabledFor, planHasGst, planHasOrdering, planOf, planValidator } from "../lib/plans";
 
 const restaurantFields = {
   _id: v.id("restaurants"),
@@ -20,7 +21,14 @@ const restaurantFields = {
   ownerName: v.optional(v.string()),
   themeColor: v.optional(v.string()),
   timeZone: v.optional(v.string()),
+  plan: v.optional(planValidator),
 };
+
+// gstEnabled as it applies today: off on plans without GST, although the
+// stored setting is kept for when the cafe moves back to the GST plan.
+function withEffectiveGst<T extends Doc<"restaurants">>(r: T): T {
+  return { ...r, gstEnabled: gstEnabledFor(r), plan: planOf(r) };
+}
 
 async function logoUrlOf(ctx: QueryCtx, logoStorageId: Id<"_storage"> | undefined) {
   if (!logoStorageId) return undefined;
@@ -42,12 +50,14 @@ export const create = mutation({
     ownerName: v.string(),
     logoStorageId: v.optional(v.id("_storage")),
     themeColor: v.optional(v.string()),
+    plan: planValidator,
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
 
     return await ctx.db.insert("restaurants", {
+      plan: args.plan,
       name: args.name,
       address: args.address,
       currency: args.currency,
@@ -99,14 +109,13 @@ export const list = query({
             console.error("Failed to get logo URL for restaurant:", r._id, error);
           }
         }
-        const myRole = (await getAccessRole(ctx, user.email, r._id))!;
-        return { ...r, logoUrl, myRole };
+        const myRole = await getAccessRole(ctx, user.email, r._id);
+        return myRole ? { ...withEffectiveGst(r), logoUrl, myRole } : null;
       })
-    );
+    ).then((rows) => rows.filter((row) => row !== null));
   },
 });
 
-// Get single restaurant details (public: used by the QR menu too)
 // Full shop details, for people who work there. Returns null for anyone
 // else so owner email, GST number and settings stay private.
 export const get = query({
@@ -117,7 +126,7 @@ export const get = query({
     if (!access) return null;
     const r = await ctx.db.get(args.id);
     if (!r) return null;
-    return { ...r, logoUrl: await logoUrlOf(ctx, r.logoStorageId) };
+    return { ...withEffectiveGst(r), logoUrl: await logoUrlOf(ctx, r.logoStorageId) };
   },
 });
 
@@ -133,6 +142,8 @@ export const getPublic = query({
       currency: v.string(),
       logoUrl: v.optional(v.string()),
       themeColor: v.optional(v.string()),
+      // false on the menu-only plan: the QR menu is view-only.
+      canOrder: v.boolean(),
     }),
     v.null()
   ),
@@ -147,6 +158,7 @@ export const getPublic = query({
       currency: r.currency,
       logoUrl: await logoUrlOf(ctx, r.logoStorageId),
       themeColor: r.themeColor,
+      canOrder: planHasOrdering(planOf(r)),
     };
   },
 });
@@ -166,6 +178,7 @@ export const update = mutation({
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
     themeColor: v.optional(v.string()),
+    plan: v.optional(planValidator),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -185,6 +198,7 @@ export const update = mutation({
     if (updates.ownerEmail !== undefined) updateData.ownerEmail = updates.ownerEmail.trim().toLowerCase();
     if (updates.ownerName !== undefined) updateData.ownerName = updates.ownerName.trim();
     if (updates.themeColor !== undefined) updateData.themeColor = updates.themeColor;
+    if (updates.plan !== undefined) updateData.plan = updates.plan;
 
     await ctx.db.patch(id, updateData);
     return id;
@@ -204,10 +218,13 @@ export const updateSettings = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "settings");
+    const { plan } = await requireCapability(ctx, args.restaurantId, "settings");
 
-    const { restaurantId, ...updates } = args;
-    await ctx.db.patch(restaurantId, updates);
+    const { restaurantId, gstEnabled, gstPercentage, gstNumber, ...updates } = args;
+    // GST settings belong to the GST plan; on other plans they are left as
+    // stored so nothing is lost if the cafe moves back.
+    const gstUpdates = planHasGst(plan) ? { gstEnabled, gstPercentage, gstNumber } : {};
+    await ctx.db.patch(restaurantId, { ...updates, ...gstUpdates });
     return null;
   },
 });

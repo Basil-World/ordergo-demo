@@ -12,6 +12,7 @@ import {
   canManageRole,
   normalizeStaffRole,
 } from "../lib/roles";
+import { canInShop, canManageRoleInShop, planAllowsRole, planOf, type Plan } from "../lib/plans";
 
 // The signed-in user, or null. Demo accounts count as signed out unless the
 // deployment is in demo mode, so their public password grants nothing.
@@ -64,51 +65,65 @@ export async function getStaffRecord(ctx: QueryCtx, email: string, restaurantId:
   return staff;
 }
 
-// Resolves the caller's role in a shop: super_admin > owner > staff role.
+// Resolves the caller's role in a shop (super_admin > owner > staff role)
+// together with the shop's plan. Staff whose role the plan does not include
+// (e.g. a waiter at a menu-only cafe) get no access.
+export async function getShopAccess(
+  ctx: QueryCtx,
+  email: string,
+  restaurantId: Id<"restaurants">
+): Promise<{ role: AccessRole; plan: Plan } | null> {
+  const restaurant = await ctx.db.get(restaurantId);
+  if (!restaurant) return null;
+  const plan = planOf(restaurant);
+  if (isSuperAdmin(email)) return { role: "super_admin", plan };
+  if (restaurant.ownerEmail && restaurant.ownerEmail === email) return { role: "owner", plan };
+
+  const staff = await getStaffRecord(ctx, email, restaurantId);
+  if (!staff) return null;
+  const role = normalizeStaffRole(staff.role, staff.subrole);
+  if (!planAllowsRole(plan, role)) return null;
+  return { role, plan };
+}
+
 export async function getAccessRole(
   ctx: QueryCtx,
   email: string,
   restaurantId: Id<"restaurants">
 ): Promise<AccessRole | null> {
-  if (isSuperAdmin(email)) return "super_admin";
-
-  const restaurant = await ctx.db.get(restaurantId);
-  if (!restaurant) return null;
-  if (restaurant.ownerEmail && restaurant.ownerEmail === email) return "owner";
-
-  const staff = await getStaffRecord(ctx, email, restaurantId);
-  if (!staff) return null;
-  return normalizeStaffRole(staff.role, staff.subrole);
+  return (await getShopAccess(ctx, email, restaurantId))?.role ?? null;
 }
 
 export async function getAccess(ctx: QueryCtx, restaurantId: Id<"restaurants">) {
   const user = await getUser(ctx);
   if (!user?.email) return null;
-  const role = await getAccessRole(ctx, user.email, restaurantId);
-  if (!role) return null;
-  return { user, role };
+  const access = await getShopAccess(ctx, user.email, restaurantId);
+  if (!access) return null;
+  return { user, ...access };
 }
 
 // Any member of the shop (owner, manager or staff).
 export async function requireShopMember(ctx: QueryCtx, restaurantId: Id<"restaurants">) {
   const user = await getUser(ctx);
   if (!user) throw new Error("Unauthorized");
-  const role = await getAccessRole(ctx, user.email, restaurantId);
-  if (!role) throw new Error("Permission denied: not a member of this restaurant");
-  return { user, role };
+  const access = await getShopAccess(ctx, user.email, restaurantId);
+  if (!access) throw new Error("Permission denied: not a member of this restaurant");
+  return { user, ...access };
 }
 
-// Caller must hold at least one of the given capabilities in the shop.
+// Caller must hold at least one of the given capabilities in the shop, and
+// the shop's plan must include it.
 export async function requireCapability(
   ctx: QueryCtx,
   restaurantId: Id<"restaurants">,
   ...capabilities: Capability[]
 ) {
   const access = await requireShopMember(ctx, restaurantId);
-  if (!capabilities.some((c) => can(access.role, c))) {
-    throw new Error("Permission denied: your role cannot do this");
+  if (capabilities.some((c) => canInShop(access.role, access.plan, c))) return access;
+  if (capabilities.some((c) => can(access.role, c))) {
+    throw new Error("This feature is not part of this cafe's plan");
   }
-  return access;
+  throw new Error("Permission denied: your role cannot do this");
 }
 
 // Caller may add, edit or remove staff with the given role.
@@ -120,6 +135,9 @@ export async function requireCanManageRole(
   const access = await requireCapability(ctx, restaurantId, "staff");
   if (!canManageRole(access.role, target)) {
     throw new Error("Permission denied: only the owner can manage managers");
+  }
+  if (!canManageRoleInShop(access.role, access.plan, target)) {
+    throw new Error("This cafe's plan does not include that staff role");
   }
   return access;
 }

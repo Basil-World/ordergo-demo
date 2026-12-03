@@ -36,6 +36,8 @@ type Props = {
   onToggleOffer: (offerId: string) => void;
   onOpenOrder: () => void;
   onOpenInfo: () => void;
+  // false on the menu-only plan: no add buttons, offers to apply or order.
+  canOrder: boolean;
 };
 
 export function MenuView({
@@ -54,6 +56,7 @@ export function MenuView({
   onToggleOffer,
   onOpenOrder,
   onOpenInfo,
+  canOrder,
 }: Props) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -114,7 +117,7 @@ export function MenuView({
         </div>
         {!item.isAvailable ? (
           <span className="shrink-0 text-xs font-medium text-neutral-400">Sold out</span>
-        ) : inCart ? (
+        ) : !canOrder ? null : inCart ? (
           <QtyStepper
             quantity={inCart.quantity}
             onDecrease={() => onRemove(item._id, "item")}
@@ -215,7 +218,7 @@ export function MenuView({
                       >
                         {isCombo ? (
                           <Layers className="h-3 w-3" />
-                        ) : hasDiscount ? (
+                        ) : hasDiscount && canOrder ? (
                           <Percent className="h-3 w-3" />
                         ) : (
                           <Tag className="h-3 w-3" />
@@ -261,7 +264,7 @@ export function MenuView({
                             <span className="rounded-full bg-neutral-900/10 px-3 py-1 text-xs font-medium text-neutral-700">
                               Unavailable
                             </span>
-                          ) : comboInCart ? (
+                          ) : !canOrder ? null : comboInCart ? (
                             <QtyStepper
                               tone="light"
                               quantity={comboInCart.quantity}
@@ -428,18 +431,22 @@ export function MenuView({
             <span className="h-1 w-1 rounded-full bg-white" />
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenOrder}
-            className="relative flex h-12 items-center gap-2 rounded-full bg-orange-500 px-7 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 transition-transform active:scale-95"
-          >
-            My Order
-            {totalItems > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-xs font-bold text-orange-600">
-                {totalItems}
-              </span>
-            )}
-          </button>
+          {canOrder ? (
+            <button
+              type="button"
+              onClick={onOpenOrder}
+              className="relative flex h-12 items-center gap-2 rounded-full bg-orange-500 px-7 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 transition-transform active:scale-95"
+            >
+              My Order
+              {totalItems > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-xs font-bold text-orange-600">
+                  {totalItems}
+                </span>
+              )}
+            </button>
+          ) : (
+            <p className="text-center text-xs text-neutral-400">Ask our staff to take your order</p>
+          )}
 
           <button
             type="button"

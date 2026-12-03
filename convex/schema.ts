@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { orderPaymentFields } from "./lib/payments";
+import { planValidator } from "./lib/plans";
 
 export default defineSchema({
   restaurants: defineTable({
@@ -18,6 +19,9 @@ export default defineSchema({
     // IANA zone used for "today" (order numbers, daily totals). Defaults to
     // DEFAULT_TIME_ZONE in convex/lib/time.ts when unset.
     timeZone: v.optional(v.string()),
+    // Subscription plan set by a super admin (convex/lib/plans.ts). Unset
+    // means DEFAULT_PLAN ("billing").
+    plan: v.optional(planValidator),
   }).index("by_owner", ["ownerEmail"]),
 
   staff: defineTable({

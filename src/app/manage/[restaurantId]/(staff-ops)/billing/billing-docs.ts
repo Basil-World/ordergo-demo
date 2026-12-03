@@ -28,6 +28,7 @@ export type BillingRestaurant = {
   gstEnabled?: boolean;
   gstPercentage?: number;
   gstNumber?: string;
+  plan?: string;
 };
 
 type Item = { name: string; quantity: number; price: number };

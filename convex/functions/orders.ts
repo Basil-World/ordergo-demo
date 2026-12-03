@@ -5,6 +5,7 @@ import { mutation, query, MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability, requireShopMember } from "./permissions";
 import { canSetOrderStatus } from "../lib/roles";
+import { gstEnabledFor, planHasOrdering, planOf } from "../lib/plans";
 import { addDays, dayKey, restaurantTimeZone, startOfDay } from "../lib/time";
 
 // Limits for public orders from the QR menu.
@@ -64,6 +65,10 @@ export const create = mutation({
   handler: async (ctx, args) => {
     // Public endpoint: trust only item ids and quantities from the client.
     // Names and prices come from the menu/offers, so a customer cannot change them.
+    const restaurant = await ctx.db.get(args.restaurantId);
+    if (!restaurant || !planHasOrdering(planOf(restaurant))) {
+      throw new ConvexError("This menu is view-only. Please order with a member of staff.");
+    }
     const table = await ctx.db.get(args.tableId);
     if (!table || table.restaurantId !== args.restaurantId || table.status !== "active") {
       throw new ConvexError("This table is not taking orders");
@@ -257,7 +262,10 @@ export const updateStatus = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { role } = await requireShopMember(ctx, args.restaurantId);
+    const { role, plan } = await requireShopMember(ctx, args.restaurantId);
+    if (!planHasOrdering(plan)) {
+      throw new Error("This feature is not part of this cafe's plan");
+    }
     if (!canSetOrderStatus(role, args.status)) {
       throw new Error(`Permission denied: your role cannot set orders to "${args.status}"`);
     }
@@ -533,7 +541,7 @@ export const payOrders = mutation({
     await requireCapability(ctx, restaurantId, "billing");
 
     const restaurant = await ctx.db.get(restaurantId);
-    const gstPercentage = restaurant?.gstEnabled ? restaurant.gstPercentage ?? 0 : 0;
+    const gstPercentage = gstEnabledFor(restaurant) ? restaurant?.gstPercentage ?? 0 : 0;
 
     const originals = bill.map((o) => o.originalAmount ?? o.totalAmount);
     const itemTotal = round2(originals.reduce((sum, n) => sum + n, 0));

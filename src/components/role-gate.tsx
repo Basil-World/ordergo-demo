@@ -5,14 +5,16 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldX } from "lucide-react";
 import { Id } from "@/../convex/_generated/dataModel";
-import { useShopRole } from "@/hooks/use-shop-role";
-import { can, PAGE_CAPABILITY } from "@/../convex/lib/roles";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { PAGE_CAPABILITY } from "@/../convex/lib/roles";
+import { canInShop } from "@/../convex/lib/plans";
 import { homeHref } from "@/lib/shop-nav";
 import { Button } from "@/components/ui/button";
 
 /**
- * Keeps each role on pages it may use. Pages a role cannot open redirect to
- * that role's home page (kitchen -> kitchen display, cashier -> billing, ...).
+ * Keeps each role on pages it may use in this cafe's plan. Other pages
+ * redirect to the role's home page (kitchen -> kitchen display, cashier ->
+ * billing; owners and managers of a menu-only cafe -> menu).
  * The Convex functions enforce the same rules; this only shapes the UI.
  */
 export function RoleGate({
@@ -24,17 +26,18 @@ export function RoleGate({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const role = useShopRole(restaurantId);
+  const access = useShopAccess(restaurantId);
+  const role = access === undefined ? undefined : access?.role ?? null;
 
   const segment = pathname.split("/")[3] ?? "";
   const capability = PAGE_CAPABILITY[segment];
-  const allowed = role ? !capability || can(role, capability) : false;
+  const allowed = access ? !capability || canInShop(access.role, access.plan, capability) : false;
 
   useEffect(() => {
-    if (role && !allowed) {
-      router.replace(homeHref(restaurantId, role));
+    if (access && !allowed) {
+      router.replace(homeHref(restaurantId, access.role, access.plan));
     }
-  }, [role, allowed, restaurantId, router]);
+  }, [access, allowed, restaurantId, router]);
 
   if (role === undefined || (role && !allowed)) {
     return (
