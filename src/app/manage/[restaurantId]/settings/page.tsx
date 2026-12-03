@@ -4,9 +4,11 @@ import { Id } from "@/../convex/_generated/dataModel";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
+    Check,
     ChevronRight,
     LifeBuoy,
     LogOut,
+    Minus,
     Moon,
     Pencil,
     Phone,
@@ -24,7 +26,7 @@ import { useTheme } from "next-themes";
 import { useState, useSyncExternalStore } from "react";
 import { useModeAnimation, ThemeAnimationType } from "react-theme-switch-animation";
 import { useShopAccess } from "@/hooks/use-shop-role";
-import { canInShop } from "@/../convex/lib/plans";
+import { FEATURES, canInShop, hasFeature, type FeatureKey } from "@/../convex/lib/features";
 import { ROLE_LABELS, type Capability } from "@/../convex/lib/roles";
 
 const noSubscription = () => () => {};
@@ -34,6 +36,7 @@ type SettingsLink = {
     icon: LucideIcon;
     href: string;
     capability?: Capability;
+    feature?: FeatureKey;
 };
 
 export default function SettingsPage() {
@@ -67,6 +70,7 @@ export default function SettingsPage() {
             icon: Tag,
             href: `/manage/${restaurantId}/offers`,
             capability: "menu",
+            feature: "offers",
         },
         {
             title: "Staff",
@@ -82,7 +86,10 @@ export default function SettingsPage() {
         },
     ];
     const manageLinks = allManageLinks.filter(
-        (item) => !item.capability || (!!access && canInShop(access.role, access.plan, item.capability))
+        (item) =>
+            !!access &&
+            (!item.capability || canInShop(access.role, access.features, item.capability)) &&
+            (!item.feature || hasFeature(access.features, item.feature))
     );
 
     const helpLinks: SettingsLink[] = [
@@ -142,6 +149,10 @@ export default function SettingsPage() {
 
             {manageLinks.length > 0 && <LinkSection title="Manage" links={manageLinks} />}
 
+            {access && (access.role === "owner" || access.role === "manager" || access.role === "super_admin") && (
+                <PlanSection features={access.features} />
+            )}
+
             <section className="space-y-1">
                 <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Preferences
@@ -174,6 +185,44 @@ export default function SettingsPage() {
 
             <SignOutButton />
         </div>
+    );
+}
+
+// What this cafe's plan includes. Prices are not shown here; features are
+// added or removed by OrderGo (a super admin).
+function PlanSection({ features }: { features: FeatureKey[] }) {
+    return (
+        <section className="space-y-1">
+            <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Your plan
+            </h2>
+            <div className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-white/10">
+                <ul className="space-y-1.5 text-sm">
+                    <li className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        <span className="text-gray-900 dark:text-white">Digital menu &amp; QR codes</span>
+                    </li>
+                    {FEATURES.map((feature) => {
+                        const included = features.includes(feature.key);
+                        return (
+                            <li key={feature.key} className="flex items-start gap-2">
+                                {included ? (
+                                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                                ) : (
+                                    <Minus className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                                )}
+                                <span className={included ? "text-gray-900 dark:text-white" : "text-gray-400"}>
+                                    {feature.label}
+                                </span>
+                            </li>
+                        );
+                    })}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                    To add or remove features, contact OrderGo.
+                </p>
+            </div>
+        </section>
     );
 }
 

@@ -6,7 +6,7 @@ import { LoaderCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthShell, DEMO_MODE, FormMessage } from "@/components/auth/auth-shell";
+import { AuthShell, FormMessage } from "@/components/auth/auth-shell";
 import { authClient } from "@/lib/auth/auth-client";
 import { isSuperAdminEmail } from "../../../super-admin";
 
@@ -22,7 +22,7 @@ export default function SuperAdminPage() {
     // Already signed in as someone: go on only if it is a super admin.
     useEffect(() => {
         authClient.getSession().then(({ data }) => {
-            if (isSuperAdminEmail(data?.user?.email, DEMO_MODE)) router.replace("/manage");
+            if (isSuperAdminEmail(data?.user?.email)) router.replace("/manage");
         });
     }, [router]);
 

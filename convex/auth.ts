@@ -4,10 +4,8 @@ import { components, internal } from "./_generated/api";
 import { DataModel } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError } from "better-auth/api";
 import authConfig from "./auth.config";
-import { isDemoEmail } from "./lib/demoAccounts";
-import { isDemoMode } from "./lib/demoMode";
 import { isInvitedEmail } from "./functions/permissions";
 import { sendEmail } from "./lib/email";
 
@@ -66,17 +64,6 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
                 },
             },
         },
-        // Demo accounts have a public password, so refuse them outright
-        // unless this deployment is in demo mode.
-        hooks: {
-            before: createAuthMiddleware(async (hookCtx) => {
-                if (hookCtx.path !== "/sign-in/email" && hookCtx.path !== "/sign-up/email") return;
-                const email = (hookCtx.body as { email?: unknown } | undefined)?.email;
-                if (typeof email === "string" && isDemoEmail(email) && !isDemoMode()) {
-                    throw new APIError("FORBIDDEN", { message: "Demo accounts are turned off." });
-                }
-            }),
-        },
         baseURL: siteUrl,
         database: authComponent.adapter(ctx),
         session: {
@@ -87,9 +74,8 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
             enabled: true,
             minPasswordLength: 8,
             // Invites go by email, so whoever signs up must prove they own
-            // that inbox before they get the role attached to it. Demo
-            // accounts use made-up addresses, so demo mode skips this.
-            requireEmailVerification: !isDemoMode(),
+            // that inbox before they get the role attached to it.
+            requireEmailVerification: true,
             revokeSessionsOnPasswordReset: true,
             resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
             sendResetPassword: async ({ user, url }) => {
@@ -165,7 +151,6 @@ export const getCurrentUser = query({
         // safeGetAuthUser returns undefined instead of throwing while the
         // client is still attaching its token, which would crash the page.
         const user = await authComponent.safeGetAuthUser(ctx);
-        if (!user || (isDemoEmail(user.email) && !isDemoMode())) return null;
-        return user;
+        return user ?? null;
     },
 });

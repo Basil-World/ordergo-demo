@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { featuresOf, hasFeature } from "@/../convex/lib/features";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
 import { useParams } from "next/navigation";
@@ -96,6 +97,8 @@ export default function DashboardClient() {
   const [togglingStockId, setTogglingStockId] = useState<string | null>(null);
 
   const restaurantDoc = useQuery(api.functions.restaurants.get, { id: restaurantId });
+  // Expenses are a separate feature; without it the dashboard shows revenue only.
+  const showExpenses = hasFeature(featuresOf(restaurantDoc), "expenses");
 
   const addExpense = useMutation(api.functions.expenses.addExpense);
   const removeExpense = useMutation(api.functions.expenses.removeExpense);
@@ -295,15 +298,17 @@ export default function DashboardClient() {
 
         {/* Quick Action Buttons */}
         <div className="relative mt-5 flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            onClick={scrollToAndFocusExpense}
-            className="gap-1.5 rounded-full bg-white shadow-sm hover:bg-white/90"
-            style={{ color: theme.hex }}
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Expense</span>
-          </Button>
+          {showExpenses && (
+            <Button
+              type="button"
+              onClick={scrollToAndFocusExpense}
+              className="gap-1.5 rounded-full bg-white shadow-sm hover:bg-white/90"
+              style={{ color: theme.hex }}
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Expense</span>
+            </Button>
+          )}
 
           <Button
             asChild
@@ -396,6 +401,7 @@ export default function DashboardClient() {
               <Wallet className="h-5 w-5" />
             </div>
           </div>
+          {showExpenses && (
           <div className="mt-4 flex items-center justify-between text-xs text-[#754F3E] dark:text-muted-foreground">
             <span>
               Expenses: <strong className="text-[#C85A32]">{formatCurrency(expenses.total)}</strong>
@@ -404,6 +410,7 @@ export default function DashboardClient() {
               Net: {formatCurrency(netBalance)}
             </span>
           </div>
+          )}
         </div>
 
         {/* KPI 4: Out of Stock Alert */}
@@ -452,7 +459,7 @@ export default function DashboardClient() {
       {/* Primary Row: Revenue & Expense Tracker (7 cols) + Add Expense Log (5 cols) */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Revenue & Expenses + Payment Split */}
-        <div className={`${cardClass} flex flex-col justify-between p-5 sm:p-6 xl:col-span-7`}>
+        <div className={`${cardClass} flex flex-col justify-between p-5 sm:p-6 ${showExpenses ? "xl:col-span-7" : "xl:col-span-12"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDE2D2] pb-4 dark:border-white/10">
             <h3 className="text-xl font-bold text-[#2A1B14] dark:text-white">
               Revenue &amp; Expenses
@@ -554,6 +561,7 @@ export default function DashboardClient() {
         </div>
 
         {/* Add Expense & Today's Expense Log */}
+        {showExpenses && (
         <div id="expense-add-section" className={`${cardClass} flex flex-col p-5 sm:p-6 xl:col-span-5`}>
           <div className="flex items-center justify-between border-b border-[#EDE2D2] pb-4 dark:border-white/10">
             <h3 className="text-xl font-bold text-[#2A1B14] dark:text-white">Add Expense</h3>
@@ -628,6 +636,7 @@ export default function DashboardClient() {
             )}
           </div>
         </div>
+        )}
       </section>
 
       {/* Table & Out of Stock Dropdown Row */}

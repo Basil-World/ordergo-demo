@@ -94,6 +94,16 @@ In the UI, `useShopRole(restaurantId)` returns the caller's role, and `RoleGate`
 
 Paying an order (`markOrderPaid` or status `paid`) flags its table `needs_cleaning` for the cleaner board.
 
+### Cafe features
+
+On top of roles, each cafe has **features** a super admin ticks (`convex/lib/features.ts`): offers, promo banners, food photos, QR ordering & order board, kitchen, billing, GST, dashboard, expenses, staff management, table cleaning. The menu, tables/QR codes and settings are always included.
+
+- Access is `canInShop(role, features, capability)`: the role allows it **and** the cafe has the feature. `requireCapability` enforces this; use `requireFeature` for actions beyond role capabilities (offers, expenses).
+- Staff roles need Staff management plus their own feature (waiter -> orders, kitchen -> kitchen, cashier -> billing, cleaner -> cleaning); otherwise they get no access.
+- Features depend on each other (`requires`); `withRequirements` / `toggleFeature` keep a set consistent.
+- `featuresOf(restaurant)` reads saved features, or maps cafes saved before features from their old `plan`.
+- Prices live in the `pricing` table, edited by super admins (`functions/pricing.ts`); defaults in `DEFAULT_PRICING`.
+
 Legacy staff rows (`admin`, `staff` + `subrole`) are read as manager / subrole (waiter if none) until `npx convex run functions/manage/migrations:migrateStaffRoles` rewrites them.
 
 ## Key Development Patterns

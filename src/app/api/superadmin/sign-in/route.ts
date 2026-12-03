@@ -8,8 +8,7 @@ import { isSuperAdminEmail } from "../../../../../super-admin";
 // so the same rate limits, password hashing and session cookie apply.
 export async function POST(request: Request) {
     const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
-    const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
-    if (!email || !isSuperAdminEmail(email, demoMode)) {
+    if (!email || !isSuperAdminEmail(email)) {
         return Response.json(
             { error: "Super admin sign-in is not set up on this site." },
             { status: 503 }

@@ -1,12 +1,12 @@
 "use client";
 
-import { Home, ChefHat, Cog } from "lucide-react";
+import { Home, ChefHat, Cog, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Id } from "@/../convex/_generated/dataModel";
 import { useShopAccess } from "@/hooks/use-shop-role";
-import { canInShop } from "@/../convex/lib/plans";
+import { canInShop } from "@/../convex/lib/features";
 import { opsHref, opsPagesFor } from "@/lib/shop-nav";
 import { useRestaurantStore } from "@/lib/stores/restaurant-store";
 import { getRestaurantTheme } from "@/../convex/lib/themes";
@@ -22,7 +22,7 @@ export function BottomNav({ restaurantId }: BottomNavProps) {
   const pathname = usePathname();
   const access = useShopAccess(restaurantId);
   const role = access?.role;
-  const plan = access?.plan;
+  const features = access?.features;
   const restaurant = useRestaurantStore((s) => s.getRestaurant(restaurantId));
   const theme = getRestaurantTheme(restaurant?.themeColor);
 
@@ -32,11 +32,13 @@ export function BottomNav({ restaurantId }: BottomNavProps) {
 
   const isHomeActive = isActive(`/manage/${restaurantId}/dashboard`) || isActive(`/manage/${restaurantId}/analytics`);
   const isStaffActive = isActive(`/manage/${restaurantId}/orders`) || isActive(`/manage/${restaurantId}/kitchen`) || isActive(`/manage/${restaurantId}/billing`) || isActive(`/manage/${restaurantId}/cleaning`) || isActive(`/manage/${restaurantId}/staff`);
-  const isSettingsActive = isActive(`/manage/${restaurantId}/menu`) || isActive(`/manage/${restaurantId}/qr-codes`) || isActive(`/manage/${restaurantId}/contact`) || isActive(`/manage/${restaurantId}/support`) || isActive(`/manage/${restaurantId}/profile`) || isActive(`/manage/${restaurantId}/settings`);
+  const isMenuActive = isActive(`/manage/${restaurantId}/menu`) || isActive(`/manage/${restaurantId}/offers`);
+  const isSettingsActive = isActive(`/manage/${restaurantId}/qr-codes`) || isActive(`/manage/${restaurantId}/contact`) || isActive(`/manage/${restaurantId}/support`) || isActive(`/manage/${restaurantId}/profile`) || isActive(`/manage/${restaurantId}/settings`);
 
   const navItems = [
-    { label: "Home", href: `/manage/${restaurantId}/dashboard`, icon: Home, active: isHomeActive, hidden: !plan || !canInShop(role, plan, "dashboard") },
-    { label: "Cafe", href: opsHref(restaurantId, role, plan), icon: ChefHat, active: isStaffActive, hidden: opsPagesFor(role, plan).length === 0 },
+    { label: "Home", href: `/manage/${restaurantId}/dashboard`, icon: Home, active: isHomeActive, hidden: !features || !canInShop(role, features, "dashboard") },
+    { label: "Cafe", href: opsHref(restaurantId, role, features), icon: ChefHat, active: isStaffActive, hidden: opsPagesFor(role, features).length === 0 },
+    { label: "Menu", href: `/manage/${restaurantId}/menu`, icon: UtensilsCrossed, active: isMenuActive, hidden: !features || !canInShop(role, features, "menu") },
     { label: "Settings", href: `/manage/${restaurantId}/settings`, icon: Cog, active: isSettingsActive, hidden: false },
   ].filter((item) => !item.hidden);
 

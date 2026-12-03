@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ImageUploadInput } from "@/components/image-upload-input";
 import { UnsplashGallery } from "./components/UnsplashGallery";
+import { useShopAccess } from "@/hooks/use-shop-role";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 function DietIndicator({ type }: { type: "veg" | "non-veg" }) {
@@ -50,6 +51,7 @@ function DietIndicator({ type }: { type: "veg" | "non-veg" }) {
 export default function MenuPage() {
   const params = useParams();
   const restaurantId = params.restaurantId as Id<"restaurants">;
+  const hasOffers = useShopAccess(restaurantId)?.features.includes("offers") ?? false;
 
   const { categories, items } = useQuery(api.functions.menu.getFullMenu, { restaurantId }) || { categories: [], items: [] };
 
@@ -311,11 +313,13 @@ export default function MenuPage() {
           </Dialog>
         </div>
         <div className="grid grid-cols-2 gap-2 w-full lg:flex lg:w-auto">
-          <Button variant="outline" className="w-full lg:w-auto rounded-full col-span-2 lg:col-span-1" asChild>
-            <Link href={`/manage/${restaurantId}/offers`}>
-              <Tag className="mr-2 h-4 w-4" /> Offers &amp; Combos
-            </Link>
-          </Button>
+          {hasOffers && (
+            <Button variant="outline" className="w-full lg:w-auto rounded-full col-span-2 lg:col-span-1" asChild>
+              <Link href={`/manage/${restaurantId}/offers`}>
+                <Tag className="mr-2 h-4 w-4" /> Offers &amp; Combos
+              </Link>
+            </Button>
+          )}
           <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="w-full lg:w-auto rounded-full"><Plus className="mr-2 h-4 w-4" /> Add Category</Button>

@@ -7,11 +7,10 @@ OrderGo has two halves that are deployed separately:
 
 Keep at least two Convex deployments and never point production at the dev one:
 
-| Environment | Convex deployment | Next.js | `DEMO_MODE` |
-| --- | --- | --- | --- |
-| Development | your dev deployment (`npx convex dev`) | `pnpm dev` on localhost | `true` if you want demo logins |
-| Production | the project's **production** deployment | Vercel production | never set |
-| Demo (optional) | a separate project or preview deployment | its own Vercel project | `true` |
+| Environment | Convex deployment | Next.js |
+| --- | --- | --- |
+| Development | your dev deployment (`npx convex dev`) | `pnpm dev` on localhost |
+| Production | the project's **production** deployment | Vercel production |
 
 ## 1. One-time setup
 
@@ -58,7 +57,7 @@ npx convex env set --prod GOOGLE_CLIENT_SECRET ...
 npx convex env set --prod DEFAULT_TIME_ZONE Asia/Kolkata
 ```
 
-Do **not** set `DEMO_MODE` on production. Check with `npx convex env list --prod`.
+Check with `npx convex env list --prod`.
 
 ## 3. Vercel project
 
@@ -77,7 +76,6 @@ Do **not** set `DEMO_MODE` on production. Check with `npx convex env list --prod
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | `production` (optional) |
 | `SUPER_ADMIN_EMAIL` | the super admin account `/superadmin` signs in to (one of the emails in `super-admin.ts`) |
 
-Leave `NEXT_PUBLIC_DEMO_MODE` unset.
 
 4. Add your domain in Vercel and make sure `SITE_URL` on Convex matches it exactly (including `https://`).
 
@@ -87,11 +85,17 @@ Leave `NEXT_PUBLIC_DEMO_MODE` unset.
 2. Open `https://<your-site>/superadmin`, enter that password, and you land on the cafe list as super admin. Create each restaurant, choose its plan and enter its owner's email.
 3. Owners sign up the same way, then add managers and staff on the Staff page. Staff can only create an account after they have been added.
 
-If you are moving data from an older deployment, run the role migration once:
+If you are moving data from an older deployment, run the migrations once:
 
 ```bash
 npx convex run --prod functions/manage/migrations:migrateStaffRoles
+npx convex run --prod functions/manage/migrations:migrateToFeatures
 ```
+
+### Features and pricing
+
+- Each cafe's features are ticked by a super admin in the Add / Edit restaurant dialog on `/manage` (presets: Menu only, Billing, Everything). Only ticked features are available to that cafe; removing one hides it but keeps its data.
+- Prices are set on `/manage` -> **Pricing** (base price plus a monthly price per feature). The dialog shows each cafe's monthly total. Owners see their features on Settings -> Your plan, not the prices.
 
 ### Super admin password
 
@@ -111,6 +115,4 @@ These are internal Convex functions; only someone with deploy access can run the
 
 | Command | What it does |
 | --- | --- |
-| `npx convex run functions/manage/demo:seedDemoAccounts` | demo shop and one login per role (needs `DEMO_MODE=true`) |
-| `npx convex run functions/manage/demo:seedDemoOrders` | sample orders in the demo shop |
 | `npx convex run functions/manage/reset:resetEverything` | **deletes all data and accounts** |

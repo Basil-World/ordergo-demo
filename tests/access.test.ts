@@ -1,32 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_SUPER_ADMIN, SUPER_ADMINS, isSuperAdminEmail } from "../super-admin";
-import { isDemoEmail } from "../convex/lib/demoAccounts";
+import { SUPER_ADMINS, isSuperAdminEmail } from "../super-admin";
 import { safeRedirect } from "../src/lib/safe-redirect";
 
 describe("isSuperAdminEmail", () => {
-  it("matches real super admins regardless of case or spaces", () => {
+  it("matches the super admins regardless of case or spaces", () => {
     const [admin] = SUPER_ADMINS;
-    expect(isSuperAdminEmail(admin, false)).toBe(true);
-    expect(isSuperAdminEmail(`  ${admin.toUpperCase()} `, false)).toBe(true);
+    expect(isSuperAdminEmail(admin)).toBe(true);
+    expect(isSuperAdminEmail(`  ${admin.toUpperCase()} `)).toBe(true);
   });
 
-  it("treats the demo super admin as one only in demo mode", () => {
-    expect(isSuperAdminEmail(DEMO_SUPER_ADMIN, true)).toBe(true);
-    expect(isSuperAdminEmail(DEMO_SUPER_ADMIN, false)).toBe(false);
-  });
-
-  it("rejects everyone else", () => {
-    expect(isSuperAdminEmail("someone@example.com", true)).toBe(false);
-    expect(isSuperAdminEmail(undefined, true)).toBe(false);
-  });
-});
-
-describe("isDemoEmail", () => {
-  it("matches only the demo domain", () => {
-    expect(isDemoEmail("Owner@OrderGo.Demo")).toBe(true);
-    expect(isDemoEmail("owner@ordergo.demo.evil.com")).toBe(false);
-    expect(isDemoEmail("owner@example.com")).toBe(false);
-    expect(isDemoEmail(null)).toBe(false);
+  it("rejects everyone else, including the old demo account", () => {
+    expect(isSuperAdminEmail("someone@example.com")).toBe(false);
+    expect(isSuperAdminEmail("superadmin@ordergo.demo")).toBe(false);
+    expect(isSuperAdminEmail(undefined)).toBe(false);
   });
 });
 

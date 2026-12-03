@@ -47,9 +47,20 @@ type Props = {
   onBack: () => void;
   onOrderMore: () => void;
   onViewReceipt?: () => void;
+  // Dish photos are a per-cafe option set by the super admin.
+  showImages?: boolean;
 };
 
-export function OrderTrackingView({ order, tableLabel, imageOf, format, onBack, onOrderMore, onViewReceipt }: Props) {
+export function OrderTrackingView({
+  order,
+  tableLabel,
+  imageOf,
+  format,
+  onBack,
+  onOrderMore,
+  onViewReceipt,
+  showImages = true,
+}: Props) {
   let lines: OrderLine[] = [];
   try {
     lines = JSON.parse(order.items);
@@ -173,7 +184,7 @@ export function OrderTrackingView({ order, tableLabel, imageOf, format, onBack, 
           <ul className="mt-4 space-y-4">
             {lines.map((line, idx) => (
               <li key={`${line.itemId}-${idx}`} className="flex items-center gap-4">
-                <Plate src={imageOf(line.itemId)} alt={line.name} size="sm" />
+                {showImages && <Plate src={imageOf(line.itemId)} alt={line.name} size="sm" />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{line.name}</p>
                   <p className="mt-0.5 text-xs text-neutral-500">

@@ -83,6 +83,7 @@ function OrderTrackingContent() {
         onBack={() => router.push(menuHref)}
         onOrderMore={() => router.push(menuHref)}
         onViewReceipt={isPaid ? () => setReceiptOpen(true) : undefined}
+        showImages={restaurant.showItemImages}
       />
 
       <Dialog open={receiptOpen} onOpenChange={setReceiptOpen}>

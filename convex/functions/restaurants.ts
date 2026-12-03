@@ -3,7 +3,7 @@ import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
 import { accessRoleValidator } from "./staff";
-import { gstEnabledFor, planHasGst, planHasOrdering, planOf, planValidator } from "../lib/plans";
+import { featureKeyValidator, featuresOf, gstEnabledFor, hasFeature, withRequirements } from "../lib/features";
 
 const restaurantFields = {
   _id: v.id("restaurants"),
@@ -21,13 +21,17 @@ const restaurantFields = {
   ownerName: v.optional(v.string()),
   themeColor: v.optional(v.string()),
   timeZone: v.optional(v.string()),
-  plan: v.optional(planValidator),
+  // Effective features (older cafes get them from their old plan).
+  features: v.optional(v.array(featureKeyValidator)),
+  plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
+  showPromoBanners: v.optional(v.boolean()),
+  showItemImages: v.optional(v.boolean()),
 };
 
-// gstEnabled as it applies today: off on plans without GST, although the
-// stored setting is kept for when the cafe moves back to the GST plan.
-function withEffectiveGst<T extends Doc<"restaurants">>(r: T): T {
-  return { ...r, gstEnabled: gstEnabledFor(r), plan: planOf(r) };
+// Effective features, and gstEnabled as it applies today: off without the
+// GST feature, although the stored setting is kept for when GST comes back.
+function withEffectiveFeatures<T extends Doc<"restaurants">>(r: T): T {
+  return { ...r, features: featuresOf(r), gstEnabled: gstEnabledFor(r) };
 }
 
 async function logoUrlOf(ctx: QueryCtx, logoStorageId: Id<"_storage"> | undefined) {
@@ -45,21 +49,23 @@ export const create = mutation({
   args: {
     name: v.string(),
     address: v.string(),
+    phone: v.optional(v.string()),
     currency: v.string(),
     ownerEmail: v.string(),
     ownerName: v.string(),
     logoStorageId: v.optional(v.id("_storage")),
     themeColor: v.optional(v.string()),
-    plan: planValidator,
+    features: v.array(featureKeyValidator),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
 
     return await ctx.db.insert("restaurants", {
-      plan: args.plan,
+      features: withRequirements(args.features),
       name: args.name,
       address: args.address,
+      phone: args.phone?.trim() || undefined,
       currency: args.currency,
       ownerEmail: args.ownerEmail.trim().toLowerCase(),
       ownerName: args.ownerName.trim(),
@@ -110,7 +116,7 @@ export const list = query({
           }
         }
         const myRole = await getAccessRole(ctx, user.email, r._id);
-        return myRole ? { ...withEffectiveGst(r), logoUrl, myRole } : null;
+        return myRole ? { ...withEffectiveFeatures(r), logoUrl, myRole } : null;
       })
     ).then((rows) => rows.filter((row) => row !== null));
   },
@@ -126,7 +132,7 @@ export const get = query({
     if (!access) return null;
     const r = await ctx.db.get(args.id);
     if (!r) return null;
-    return { ...withEffectiveGst(r), logoUrl: await logoUrlOf(ctx, r.logoStorageId) };
+    return { ...withEffectiveFeatures(r), logoUrl: await logoUrlOf(ctx, r.logoStorageId) };
   },
 });
 
@@ -142,8 +148,10 @@ export const getPublic = query({
       currency: v.string(),
       logoUrl: v.optional(v.string()),
       themeColor: v.optional(v.string()),
-      // false on the menu-only plan: the QR menu is view-only.
+      // false without QR ordering: the QR menu is view-only.
       canOrder: v.boolean(),
+      showPromoBanners: v.boolean(),
+      showItemImages: v.boolean(),
     }),
     v.null()
   ),
@@ -158,7 +166,9 @@ export const getPublic = query({
       currency: r.currency,
       logoUrl: await logoUrlOf(ctx, r.logoStorageId),
       themeColor: r.themeColor,
-      canOrder: planHasOrdering(planOf(r)),
+      canOrder: hasFeature(featuresOf(r), "orders"),
+      showPromoBanners: hasFeature(featuresOf(r), "promoBanners"),
+      showItemImages: hasFeature(featuresOf(r), "foodPhotos"),
     };
   },
 });
@@ -178,7 +188,7 @@ export const update = mutation({
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
     themeColor: v.optional(v.string()),
-    plan: v.optional(planValidator),
+    features: v.optional(v.array(featureKeyValidator)),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -198,7 +208,7 @@ export const update = mutation({
     if (updates.ownerEmail !== undefined) updateData.ownerEmail = updates.ownerEmail.trim().toLowerCase();
     if (updates.ownerName !== undefined) updateData.ownerName = updates.ownerName.trim();
     if (updates.themeColor !== undefined) updateData.themeColor = updates.themeColor;
-    if (updates.plan !== undefined) updateData.plan = updates.plan;
+    if (updates.features !== undefined) updateData.features = withRequirements(updates.features);
 
     await ctx.db.patch(id, updateData);
     return id;
@@ -218,12 +228,12 @@ export const updateSettings = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { plan } = await requireCapability(ctx, args.restaurantId, "settings");
+    const { features } = await requireCapability(ctx, args.restaurantId, "settings");
 
     const { restaurantId, gstEnabled, gstPercentage, gstNumber, ...updates } = args;
-    // GST settings belong to the GST plan; on other plans they are left as
+    // GST settings belong to the GST feature; without it they are left as
     // stored so nothing is lost if the cafe moves back.
-    const gstUpdates = planHasGst(plan) ? { gstEnabled, gstPercentage, gstNumber } : {};
+    const gstUpdates = hasFeature(features, "gst") ? { gstEnabled, gstPercentage, gstNumber } : {};
     await ctx.db.patch(restaurantId, { ...updates, ...gstUpdates });
     return null;
   },

@@ -1,6 +1,6 @@
 import { Id } from "@/../convex/_generated/dataModel";
 import { type AccessRole, type Capability } from "@/../convex/lib/roles";
-import { canInShop, shopHomePage, type Plan } from "@/../convex/lib/plans";
+import { canInShop, shopHomePage, type FeatureKey } from "@/../convex/lib/features";
 
 // Operational pages, in the order they appear in the staff tab bar.
 export const OPS_PAGES: { label: string; segment: string; capability: Capability }[] = [
@@ -10,19 +10,22 @@ export const OPS_PAGES: { label: string; segment: string; capability: Capability
   { label: "Cleaning", segment: "cleaning", capability: "cleaning" },
 ];
 
-// Operational pages this role can open in a cafe on this plan (none on the
-// menu-only plan).
-export function opsPagesFor(role: AccessRole | null | undefined, plan: Plan | undefined) {
-  if (!plan) return [];
-  return OPS_PAGES.filter((p) => canInShop(role, plan, p.capability));
+// Operational pages this role can open in a cafe with these features.
+export function opsPagesFor(role: AccessRole | null | undefined, features: readonly FeatureKey[] | undefined) {
+  if (!features) return [];
+  return OPS_PAGES.filter((p) => canInShop(role, features, p.capability));
 }
 
 // First operational page the role can open (orders for managers and up).
-export function opsHref(restaurantId: Id<"restaurants">, role: AccessRole | null | undefined, plan: Plan | undefined) {
-  const first = opsPagesFor(role, plan)[0];
+export function opsHref(
+  restaurantId: Id<"restaurants">,
+  role: AccessRole | null | undefined,
+  features: readonly FeatureKey[] | undefined
+) {
+  const first = opsPagesFor(role, features)[0];
   return `/manage/${restaurantId}/${first?.segment ?? "orders"}`;
 }
 
-export function homeHref(restaurantId: Id<"restaurants">, role: AccessRole, plan: Plan) {
-  return `/manage/${restaurantId}/${shopHomePage(role, plan)}`;
+export function homeHref(restaurantId: Id<"restaurants">, role: AccessRole, features: readonly FeatureKey[]) {
+  return `/manage/${restaurantId}/${shopHomePage(role, features)}`;
 }

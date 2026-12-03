@@ -7,38 +7,16 @@ import { useEffect, useState, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-    BriefcaseBusiness,
-    ConciergeBell,
-    CookingPot,
-    Crown,
-    LoaderCircle,
-    Receipt,
-    ShieldCheck,
-    SprayCan,
-    type LucideIcon,
-} from "lucide-react";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccount } from "@/../convex/lib/demoAccounts";
-import { ROLE_LABELS, type AccessRole } from "@/../convex/lib/roles";
+import { LoaderCircle } from "lucide-react";
 import {
     AuthFallback,
     AuthShell,
-    DEMO_MODE,
     FormMessage,
     GOOGLE_SIGN_IN,
     safeRedirect,
 } from "@/components/auth/auth-shell";
 import { GoogleIcon, authErrorMessage } from "@/components/auth/auth-helpers";
 
-const ROLE_ICONS: Record<AccessRole, LucideIcon> = {
-    super_admin: ShieldCheck,
-    owner: Crown,
-    manager: BriefcaseBusiness,
-    cashier: Receipt,
-    waiter: ConciergeBell,
-    kitchen: CookingPot,
-    cleaner: SprayCan,
-};
 
 // Messages for ?error= values that Better Auth adds when a Google sign-in
 // or an email link fails and it sends the person back here.
@@ -114,7 +92,6 @@ function LoginContent() {
         signInWithPassword(email, password, "password");
     };
 
-    const handleDemoSignIn = (account: DemoAccount) => signInWithPassword(account.email, DEMO_PASSWORD, account.email);
 
     return (
         <AuthShell
@@ -131,44 +108,6 @@ function LoginContent() {
         >
             {error && <FormMessage tone="error">{error}</FormMessage>}
             {notice && <FormMessage tone="success">{notice}</FormMessage>}
-
-            {DEMO_MODE && (
-                <div className="space-y-3">
-                    <p className="text-xs text-muted-foreground text-center">Demo mode: pick a role to sign in.</p>
-                    <div className="grid grid-cols-2 gap-2">
-                        {DEMO_ACCOUNTS.map((account) => {
-                            const Icon = ROLE_ICONS[account.role];
-                            return (
-                                <Button
-                                    key={account.email}
-                                    variant="outline"
-                                    disabled={busy !== null}
-                                    onClick={() => handleDemoSignIn(account)}
-                                    className={`h-auto py-3 justify-start gap-3 hover:border-orange-500/60 ${
-                                        account.role === "super_admin" ? "col-span-2" : ""
-                                    }`}
-                                >
-                                    {busy === account.email ? (
-                                        <LoaderCircle className="w-4 h-4 animate-spin text-orange-600" />
-                                    ) : (
-                                        <Icon className="w-4 h-4 text-orange-600" />
-                                    )}
-                                    <span className="flex flex-col items-start leading-tight min-w-0">
-                                        <span className="font-medium">{ROLE_LABELS[account.role]}</span>
-                                        <span className="text-[11px] text-muted-foreground font-normal truncate max-w-full">
-                                            {account.email}
-                                        </span>
-                                    </span>
-                                </Button>
-                            );
-                        })}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground text-center">
-                        Password for every demo account: <code>{DEMO_PASSWORD}</code>
-                    </p>
-                    <Divider label="or sign in with your account" />
-                </div>
-            )}
 
             {GOOGLE_SIGN_IN && (
                 <>

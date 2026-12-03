@@ -90,5 +90,4 @@ export function FormMessage({ tone, children }: { tone: "error" | "success"; chi
 
 export { safeRedirect } from "@/lib/safe-redirect";
 
-export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 export const GOOGLE_SIGN_IN = process.env.NEXT_PUBLIC_GOOGLE_SIGN_IN === "true";

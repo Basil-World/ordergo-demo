@@ -7,16 +7,21 @@ import { Loader2, ShieldX } from "lucide-react";
 import { Id } from "@/../convex/_generated/dataModel";
 import { useShopAccess } from "@/hooks/use-shop-role";
 import { PAGE_CAPABILITY } from "@/../convex/lib/roles";
-import { canInShop } from "@/../convex/lib/plans";
+import { canInShop, hasFeature, type FeatureKey } from "@/../convex/lib/features";
 import { homeHref } from "@/lib/shop-nav";
 import { Button } from "@/components/ui/button";
 
 /**
- * Keeps each role on pages it may use in this cafe's plan. Other pages
- * redirect to the role's home page (kitchen -> kitchen display, cashier ->
- * billing; owners and managers of a menu-only cafe -> menu).
+ * Keeps each role on pages it may use with this cafe's features. Other
+ * pages redirect to the role's home page (kitchen -> kitchen display,
+ * cashier -> billing; owners without the dashboard -> orders or menu).
  * The Convex functions enforce the same rules; this only shapes the UI.
  */
+// Pages that need a feature beyond their role capability.
+const PAGE_FEATURE: Record<string, FeatureKey> = {
+  offers: "offers",
+};
+
 export function RoleGate({
   restaurantId,
   children,
@@ -31,11 +36,15 @@ export function RoleGate({
 
   const segment = pathname.split("/")[3] ?? "";
   const capability = PAGE_CAPABILITY[segment];
-  const allowed = access ? !capability || canInShop(access.role, access.plan, capability) : false;
+  const feature = PAGE_FEATURE[segment];
+  const allowed = access
+    ? (!capability || canInShop(access.role, access.features, capability)) &&
+      (!feature || hasFeature(access.features, feature))
+    : false;
 
   useEffect(() => {
     if (access && !allowed) {
-      router.replace(homeHref(restaurantId, access.role, access.plan));
+      router.replace(homeHref(restaurantId, access.role, access.features));
     }
   }, [access, allowed, restaurantId, router]);
 

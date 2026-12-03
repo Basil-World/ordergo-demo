@@ -22,7 +22,7 @@ export function StaffTopNav({ restaurantId }: StaffTopNavProps) {
     // Same query the manage layout already runs, so this comes from cache.
     const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
 
-    const tabs = opsPagesFor(access?.role, access?.plan).map((page) => ({
+    const tabs = opsPagesFor(access?.role, access?.features).map((page) => ({
         label: page.label,
         href: `/manage/${restaurantId}/${page.segment}`,
     }));

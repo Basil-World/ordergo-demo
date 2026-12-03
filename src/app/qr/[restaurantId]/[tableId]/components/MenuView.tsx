@@ -38,6 +38,9 @@ type Props = {
   onOpenInfo: () => void;
   // false on the menu-only plan: no add buttons, offers to apply or order.
   canOrder: boolean;
+  // Per-cafe options set by the super admin.
+  showPromoBanners: boolean;
+  showItemImages: boolean;
 };
 
 export function MenuView({
@@ -57,6 +60,8 @@ export function MenuView({
   onOpenOrder,
   onOpenInfo,
   canOrder,
+  showPromoBanners,
+  showItemImages,
 }: Props) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -78,9 +83,17 @@ export function MenuView({
       : [{ category: categories.find((c) => c._id === activeCategory), items: visibleItems }];
 
   const featured = items.find((i) => i.isAvailable && i.imageUrl) ?? items.find((i) => i.isAvailable);
-  const categoryThumb = (categoryId: string) => items.find((i) => i.categoryId === categoryId && i.imageUrl)?.imageUrl;
+  const categoryThumb = (categoryId: string) =>
+    showItemImages ? items.find((i) => i.categoryId === categoryId && i.imageUrl)?.imageUrl : undefined;
 
   const scrollToList = () => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  // Switch category; if the list's top has scrolled away, bring it back so
+  // the chosen category starts in view.
+  const selectCategory = (categoryId: string) => {
+    setActiveCategory(categoryId);
+    if ((listRef.current?.getBoundingClientRect().top ?? 0) < 0) scrollToList();
+  };
 
   const renderOfferLabel = (offer: PublicOffer) => {
     if (offer.badgeText) return offer.badgeText;
@@ -103,8 +116,8 @@ export function MenuView({
   const renderItem = (item: MenuItem) => {
     const inCart = cart.find((c) => c.itemId === item._id && (c.kind ?? "item") === "item");
     return (
-      <div key={item._id} className={cn("flex items-center gap-4 py-3", !item.isAvailable && "opacity-50")}>
-        <Plate src={item.imageUrl} alt={item.name} />
+      <div key={item._id} className={cn("flex items-center gap-3 py-3", !item.isAvailable && "opacity-50")}>
+        {showItemImages && <Plate src={item.imageUrl} alt={item.name} size="sm" />}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <VegMark type={item.type} />
@@ -181,7 +194,7 @@ export function MenuView({
       )}
 
       {/* Top bar offers & combos */}
-      {!query && offers.length > 0 && (
+      {showPromoBanners && !query && offers.length > 0 && (
         <section aria-label="Offers and combos" className="pt-5">
           <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 snap-x snap-mandatory">
             {offers.map((offer) => {
@@ -325,7 +338,7 @@ export function MenuView({
       )}
 
       {/* Fallback promo banner when no active offers/combos */}
-      {!query && offers.length === 0 && featured && (
+      {showPromoBanners && !query && offers.length === 0 && featured && (
         <section className="px-5 pt-5">
           <div className="relative flex min-h-36 items-center overflow-hidden rounded-3xl bg-orange-200 p-5">
             <div className="relative z-10 max-w-[60%] space-y-4">
@@ -343,7 +356,7 @@ export function MenuView({
                 <ChevronRight className="-ml-2.5 h-4 w-4" />
               </button>
             </div>
-            {featured.imageUrl && (
+            {showItemImages && featured.imageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={featured.imageUrl}
@@ -355,67 +368,63 @@ export function MenuView({
         </section>
       )}
 
-      {/* Category pills */}
-      <nav className="no-scrollbar mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveCategory("all")}
-          className={cn(
-            "flex shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-sm font-medium transition-colors",
-            activeCategory === "all" ? "bg-orange-500 text-white" : "bg-white/5 text-neutral-300"
-          )}
+      {/* Categories on a vertical rail at the left edge, items beside it */}
+      <div className="mt-5 flex items-start gap-3 pl-2 pr-5">
+        <nav
+          aria-label="Menu categories"
+          className="no-scrollbar sticky top-2 flex max-h-[calc(100dvh-6.5rem)] w-[4.5rem] shrink-0 flex-col gap-1.5 overflow-y-auto pb-2"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900">
-            <LayoutGrid className="h-4 w-4 text-orange-400" />
-          </span>
-          All
-        </button>
-        {categories.map((c) => {
-          const thumb = categoryThumb(c._id);
-          const active = activeCategory === c._id;
-          return (
-            <button
-              key={c._id}
-              type="button"
-              onClick={() => setActiveCategory(c._id)}
-              className={cn(
-                "flex shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-sm font-medium transition-colors",
-                active ? "bg-orange-500 text-white" : "bg-white/5 text-neutral-300"
-              )}
-            >
-              <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-neutral-900">
-                {thumb ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={thumb} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <ChefHat className="h-4 w-4 text-orange-400" />
+          {[{ _id: "all", name: "All" }, ...categories].map((c) => {
+            const isAll = c._id === "all";
+            const thumb = isAll ? undefined : categoryThumb(c._id);
+            const active = activeCategory === c._id;
+            return (
+              <button
+                key={c._id}
+                type="button"
+                onClick={() => selectCategory(c._id)}
+                aria-current={active ? "true" : undefined}
+                className={cn(
+                  "flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 text-center text-[11px] font-medium leading-tight transition-colors",
+                  active ? "bg-orange-500 text-white" : "text-neutral-400 hover:bg-white/5"
                 )}
-              </span>
-              {c.name}
-            </button>
-          );
-        })}
-      </nav>
+              >
+                <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-neutral-900">
+                  {thumb ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={thumb} alt="" className="h-full w-full object-cover" />
+                  ) : isAll ? (
+                    <LayoutGrid className="h-4 w-4 text-orange-400" />
+                  ) : (
+                    <ChefHat className="h-4 w-4 text-orange-400" />
+                  )}
+                </span>
+                <span className="line-clamp-2 w-full break-words">{c.name}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* Items */}
-      <div ref={listRef} className="scroll-mt-4 px-5 pt-4">
-        {groups.length === 0 || groups.every((g) => g.items.length === 0) ? (
-          <div className="py-16 text-center text-neutral-500">
-            <ChefHat className="mx-auto mb-2 h-10 w-10 opacity-60" />
-            <p className="text-sm">No items found</p>
-          </div>
-        ) : (
-          groups.map((g, idx) => (
-            <section key={g.category?._id ?? idx} className="mb-2">
-              {activeCategory === "all" && g.category && (
-                <h3 className="pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                  {g.category.name}
-                </h3>
-              )}
-              <div className="divide-y divide-white/5">{g.items.map(renderItem)}</div>
-            </section>
-          ))
-        )}
+        {/* Items */}
+        <div ref={listRef} className="min-w-0 flex-1 scroll-mt-4">
+          {groups.length === 0 || groups.every((g) => g.items.length === 0) ? (
+            <div className="py-16 text-center text-neutral-500">
+              <ChefHat className="mx-auto mb-2 h-10 w-10 opacity-60" />
+              <p className="text-sm">No items found</p>
+            </div>
+          ) : (
+            groups.map((g, idx) => (
+              <section key={g.category?._id ?? idx} className="mb-2">
+                {activeCategory === "all" && g.category && (
+                  <h3 className="pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                    {g.category.name}
+                  </h3>
+                )}
+                <div className="divide-y divide-white/5">{g.items.map(renderItem)}</div>
+              </section>
+            ))
+          )}
+        </div>
       </div>
 
       {/* Bottom nav */}

@@ -6,6 +6,7 @@ import {
   ChefHat,
   LogOut,
   Settings,
+  UtensilsCrossed,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,7 +15,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { authClient } from "@/lib/auth/auth-client";
 import { useShopAccess } from "@/hooks/use-shop-role";
-import { canInShop } from "@/../convex/lib/plans";
+import { canInShop } from "@/../convex/lib/features";
 import { ROLE_LABELS } from "@/../convex/lib/roles";
 import { getRestaurantTheme } from "@/../convex/lib/themes";
 import { opsHref, opsPagesFor } from "@/lib/shop-nav";
@@ -42,7 +43,7 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
   const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
   const access = useShopAccess(restaurantId);
   const role = access?.role;
-  const plan = access?.plan;
+  const features = access?.features;
   const theme = getRestaurantTheme(restaurant?.themeColor);
 
   const handleSignOut = async () => {
@@ -56,14 +57,20 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
       label: "Home",
       href: `/manage/${restaurantId}/dashboard`,
       icon: Home,
-      hidden: !plan || !canInShop(role, plan, "dashboard"),
+      hidden: !features || !canInShop(role, features, "dashboard"),
     },
     {
       label: "Cafe",
-      href: opsHref(restaurantId, role, plan),
+      href: opsHref(restaurantId, role, features),
       icon: ChefHat,
-      // Menu-only cafes have no order boards.
-      hidden: opsPagesFor(role, plan).length === 0,
+      // Cafes without ordering have no order boards.
+      hidden: opsPagesFor(role, features).length === 0,
+    },
+    {
+      label: "Menu",
+      href: `/manage/${restaurantId}/menu`,
+      icon: UtensilsCrossed,
+      hidden: !features || !canInShop(role, features, "menu"),
     },
     {
       label: "Settings",

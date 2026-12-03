@@ -5,7 +5,7 @@ import { mutation, query, MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability, requireShopMember } from "./permissions";
 import { canSetOrderStatus } from "../lib/roles";
-import { gstEnabledFor, planHasOrdering, planOf } from "../lib/plans";
+import { featuresOf, gstEnabledFor, hasFeature } from "../lib/features";
 import { addDays, dayKey, restaurantTimeZone, startOfDay } from "../lib/time";
 
 // Limits for public orders from the QR menu.
@@ -66,7 +66,8 @@ export const create = mutation({
     // Public endpoint: trust only item ids and quantities from the client.
     // Names and prices come from the menu/offers, so a customer cannot change them.
     const restaurant = await ctx.db.get(args.restaurantId);
-    if (!restaurant || !planHasOrdering(planOf(restaurant))) {
+    const features = featuresOf(restaurant);
+    if (!restaurant || !hasFeature(features, "orders")) {
       throw new ConvexError("This menu is view-only. Please order with a member of staff.");
     }
     const table = await ctx.db.get(args.tableId);
@@ -112,6 +113,9 @@ export const create = mutation({
       lines.push({ itemId: item._id, name: item.name, price: item.price, quantity });
     }
 
+    if (comboQuantities.size > 0 && !hasFeature(features, "offers")) {
+      throw new ConvexError("Combos are not available right now");
+    }
     for (const [rawId, quantity] of comboQuantities) {
       const comboId = ctx.db.normalizeId("offers", rawId);
       const combo = comboId ? await ctx.db.get(comboId) : null;
@@ -146,6 +150,7 @@ export const create = mutation({
     let totalAmount = subtotal;
 
     if (args.offerId) {
+      if (!hasFeature(features, "offers")) throw new ConvexError("This offer is no longer active");
       const offer = await ctx.db.get(args.offerId);
       if (!offer || offer.restaurantId !== args.restaurantId || offer.kind !== "offer" || !offer.isActive) {
         throw new ConvexError("This offer is no longer active");
@@ -262,8 +267,8 @@ export const updateStatus = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { role, plan } = await requireShopMember(ctx, args.restaurantId);
-    if (!planHasOrdering(plan)) {
+    const { role, features } = await requireShopMember(ctx, args.restaurantId);
+    if (!hasFeature(features, "orders")) {
       throw new Error("This feature is not part of this cafe's plan");
     }
     if (!canSetOrderStatus(role, args.status)) {

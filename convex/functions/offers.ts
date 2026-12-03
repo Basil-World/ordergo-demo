@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
-import { requireCapability } from "./permissions";
+import { requireCapability, requireFeature } from "./permissions";
+import { featuresOf, hasFeature } from "../lib/features";
 
 const offerItemInputValidator = v.object({
   itemId: v.id("menuItems"),
@@ -196,7 +197,8 @@ export const list = query({
   args: { restaurantId: v.id("restaurants") },
   returns: v.array(offerViewValidator),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "menu");
+    const { features } = await requireCapability(ctx, args.restaurantId, "menu");
+    requireFeature(features, "offers");
     const rows = await ctx.db
       .query("offers")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
@@ -210,6 +212,8 @@ export const listPublic = query({
   args: { restaurantId: v.id("restaurants") },
   returns: v.array(offerViewValidator),
   handler: async (ctx, args) => {
+    // Offers stay stored when the feature is switched off, just not shown.
+    if (!hasFeature(featuresOf(await ctx.db.get(args.restaurantId)), "offers")) return [];
     const rows = await ctx.db
       .query("offers")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
@@ -240,7 +244,8 @@ export const create = mutation({
   },
   returns: v.id("offers"),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "menu");
+    const { features } = await requireCapability(ctx, args.restaurantId, "menu");
+    requireFeature(features, "offers");
     const { title, normalizedItems } = await validateOfferInput(ctx, args.restaurantId, args);
 
     const discountType = args.kind === "offer" ? args.discountType ?? "none" : undefined;
@@ -294,7 +299,8 @@ export const update = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "menu");
+    const { features } = await requireCapability(ctx, args.restaurantId, "menu");
+    requireFeature(features, "offers");
     const existing = await ctx.db.get(args.offerId);
     if (!existing || existing.restaurantId !== args.restaurantId) {
       throw new ConvexError("Offer not found");
@@ -343,7 +349,8 @@ export const setActive = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "menu");
+    const { features } = await requireCapability(ctx, args.restaurantId, "menu");
+    requireFeature(features, "offers");
     const existing = await ctx.db.get(args.offerId);
     if (!existing || existing.restaurantId !== args.restaurantId) {
       throw new ConvexError("Offer not found");
@@ -360,7 +367,8 @@ export const remove = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "menu");
+    const { features } = await requireCapability(ctx, args.restaurantId, "menu");
+    requireFeature(features, "offers");
     const existing = await ctx.db.get(args.offerId);
     if (!existing || existing.restaurantId !== args.restaurantId) {
       throw new ConvexError("Offer not found");

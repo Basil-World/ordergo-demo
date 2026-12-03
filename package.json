@@ -8,8 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p convex",
-    "test": "vitest run",
-    "seed:demo": "convex run functions/manage/demo:seedDemoAccounts && convex run functions/manage/demo:seedDemoOrders"
+    "test": "vitest run"
   },
   "dependencies": {
     "@convex-dev/better-auth": "^0.13.1",

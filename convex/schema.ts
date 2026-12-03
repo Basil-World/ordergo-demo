@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { orderPaymentFields } from "./lib/payments";
-import { planValidator } from "./lib/plans";
+import { featureKeyValidator } from "./lib/features";
 
 export default defineSchema({
   restaurants: defineTable({
@@ -19,10 +19,24 @@ export default defineSchema({
     // IANA zone used for "today" (order numbers, daily totals). Defaults to
     // DEFAULT_TIME_ZONE in convex/lib/time.ts when unset.
     timeZone: v.optional(v.string()),
-    // Subscription plan set by a super admin (convex/lib/plans.ts). Unset
-    // means DEFAULT_PLAN ("billing").
-    plan: v.optional(planValidator),
+    // Features the super admin switched on for this cafe (convex/lib/features.ts).
+    features: v.optional(v.array(featureKeyValidator)),
+    // Older settings, replaced by `features`. Read only for cafes whose
+    // features have not been saved yet (see featuresOf); never written.
+    plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
+    showPromoBanners: v.optional(v.boolean()),
+    showItemImages: v.optional(v.boolean()),
   }).index("by_owner", ["ownerEmail"]),
+
+  // Monthly prices for cafe features, edited by super admins. One document;
+  // until it exists DEFAULT_PRICING in convex/lib/features.ts applies.
+  pricing: defineTable({
+    currency: v.string(),
+    basePrice: v.number(),
+    featurePrices: v.record(v.string(), v.number()),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.string()),
+  }),
 
   staff: defineTable({
     email: v.string(),

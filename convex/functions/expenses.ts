@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
-import { requireCapability } from "./permissions";
+import { requireCapability, requireFeature } from "./permissions";
 
 export const addExpense = mutation({
   args: {
@@ -11,7 +11,8 @@ export const addExpense = mutation({
   },
   returns: v.id("expenses"),
   handler: async (ctx, args) => {
-    const { user } = await requireCapability(ctx, args.restaurantId, "dashboard");
+    const { user, features } = await requireCapability(ctx, args.restaurantId, "dashboard");
+    requireFeature(features, "expenses");
     const title = args.title.trim();
     if (!title) throw new Error("Expense title is required");
     if (!Number.isFinite(args.amount) || args.amount <= 0) {
@@ -36,7 +37,8 @@ export const removeExpense = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "dashboard");
+    const { features } = await requireCapability(ctx, args.restaurantId, "dashboard");
+    requireFeature(features, "expenses");
     const existing = await ctx.db.get(args.expenseId);
     if (!existing || existing.restaurantId !== args.restaurantId) {
       throw new Error("Expense not found");

@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
-import { planHasGst, planOf } from "@/../convex/lib/plans";
+import { featuresOf, hasFeature } from "@/../convex/lib/features";
 
 interface BillingSettingsDialogProps {
     restaurant: {
@@ -31,7 +31,7 @@ interface BillingSettingsDialogProps {
         gstEnabled?: boolean;
         gstPercentage?: number;
         gstNumber?: string;
-        plan?: string;
+        features?: string[];
     };
 }
 
@@ -48,8 +48,8 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
     const [gstNumber, setGstNumber] = useState(restaurant.gstNumber || "");
 
     const updateSettings = useMutation(api.functions.restaurants.updateSettings);
-    // GST settings are part of the GST plan only.
-    const showGst = planHasGst(planOf(restaurant));
+    // GST settings come with the GST feature only.
+    const showGst = hasFeature(featuresOf(restaurant), "gst");
 
     const handleSave = async () => {
         try {

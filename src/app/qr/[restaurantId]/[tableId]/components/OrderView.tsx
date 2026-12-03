@@ -4,6 +4,8 @@ import { ChevronLeft, Loader2, ShoppingBag, ShoppingCart, Tag, User, X } from "l
 import { CartItem, MenuItem, Plate, PublicOffer, QtyStepper } from "./shared";
 
 type Props = {
+  // Dish photos are a per-cafe option set by the super admin.
+  showImages?: boolean;
   cart: CartItem[];
   items: MenuItem[];
   offers: PublicOffer[];
@@ -39,6 +41,7 @@ export function OrderView({
   onBack,
   onPlaceOrder,
   placing,
+  showImages = true,
 }: Props) {
   const imageOf = (item: CartItem) =>
     item.imageUrl ?? items.find((i) => i._id === item.itemId)?.imageUrl;
@@ -93,7 +96,7 @@ export function OrderView({
             <ul className="mt-6 space-y-5">
               {cart.map((item) => (
                 <li key={`${item.kind ?? "item"}-${item.itemId}`} className="flex items-center gap-4">
-                  <Plate src={imageOf(item)} alt={item.name} />
+                  {showImages && <Plate src={imageOf(item)} alt={item.name} />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{item.name}</p>
                     <p className="mt-0.5 text-sm font-semibold text-orange-500">{format(item.price)}</p>

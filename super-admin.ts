@@ -1,17 +1,12 @@
-// Real super admins. Only these emails get super admin access in production.
+// Super admins: full access to every cafe. Only these emails, and only after
+// they sign up and confirm the address. To change the list, edit it here and
+// redeploy; there is deliberately no screen for it.
 export const SUPER_ADMINS: string[] = [
   "noelmcv7@gmail.com",
   "muhammedbasilpv@gmail.com",
 ];
 
-// Demo super admin login (see convex/lib/demoAccounts.ts). Counts as a super
-// admin only while demo mode is on (DEMO_MODE on Convex,
-// NEXT_PUBLIC_DEMO_MODE in Next.js).
-export const DEMO_SUPER_ADMIN = "superadmin@ordergo.demo";
-
-export function isSuperAdminEmail(email: string | null | undefined, demoMode: boolean) {
+export function isSuperAdminEmail(email: string | null | undefined) {
   if (!email) return false;
-  const normalized = email.trim().toLowerCase();
-  if (SUPER_ADMINS.includes(normalized)) return true;
-  return demoMode && normalized === DEMO_SUPER_ADMIN;
+  return SUPER_ADMINS.includes(email.trim().toLowerCase());
 }

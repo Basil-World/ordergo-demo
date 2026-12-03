@@ -2,8 +2,6 @@ import { QueryCtx } from "../_generated/server";
 import { authComponent } from "../auth";
 import { Id } from "../_generated/dataModel";
 import { isSuperAdminEmail } from "../../super-admin";
-import { isDemoEmail } from "../lib/demoAccounts";
-import { isDemoMode } from "../lib/demoMode";
 import {
   AccessRole,
   Capability,
@@ -12,29 +10,25 @@ import {
   canManageRole,
   normalizeStaffRole,
 } from "../lib/roles";
-import { canInShop, canManageRoleInShop, planAllowsRole, planOf, type Plan } from "../lib/plans";
+import { canInShop, canManageRoleInShop, featuresOf, hasFeature, roleAvailable, type FeatureKey } from "../lib/features";
 
-// The signed-in user, or null. Demo accounts count as signed out unless the
-// deployment is in demo mode, so their public password grants nothing.
+// The signed-in user, or null.
 export async function getUser(ctx: QueryCtx) {
   try {
-    const user = await authComponent.safeGetAuthUser(ctx);
-    if (isDemoEmail(user?.email) && !isDemoMode()) return null;
-    return user;
+    return await authComponent.safeGetAuthUser(ctx);
   } catch (error) {
     return null;
   }
 }
 
 export function isSuperAdmin(email: string | undefined | null) {
-  return isSuperAdminEmail(email, isDemoMode());
+  return isSuperAdminEmail(email);
 }
 
 // Whether this email may create an account: a super admin, a shop owner or
-// an active staff member of some shop. Demo emails only in demo mode.
+// an active staff member of some shop.
 export async function isInvitedEmail(ctx: QueryCtx, rawEmail: string) {
   const email = rawEmail.trim().toLowerCase();
-  if (isDemoEmail(email)) return isDemoMode();
   if (isSuperAdmin(email)) return true;
 
   const candidates = [...new Set([email, rawEmail.trim()])];
@@ -66,24 +60,24 @@ export async function getStaffRecord(ctx: QueryCtx, email: string, restaurantId:
 }
 
 // Resolves the caller's role in a shop (super_admin > owner > staff role)
-// together with the shop's plan. Staff whose role the plan does not include
-// (e.g. a waiter at a menu-only cafe) get no access.
+// together with the shop's features. Staff whose role needs a feature the
+// shop does not have (e.g. a waiter without QR ordering) get no access.
 export async function getShopAccess(
   ctx: QueryCtx,
   email: string,
   restaurantId: Id<"restaurants">
-): Promise<{ role: AccessRole; plan: Plan } | null> {
+): Promise<{ role: AccessRole; features: FeatureKey[] } | null> {
   const restaurant = await ctx.db.get(restaurantId);
   if (!restaurant) return null;
-  const plan = planOf(restaurant);
-  if (isSuperAdmin(email)) return { role: "super_admin", plan };
-  if (restaurant.ownerEmail && restaurant.ownerEmail === email) return { role: "owner", plan };
+  const features = featuresOf(restaurant);
+  if (isSuperAdmin(email)) return { role: "super_admin", features };
+  if (restaurant.ownerEmail && restaurant.ownerEmail === email) return { role: "owner", features };
 
   const staff = await getStaffRecord(ctx, email, restaurantId);
   if (!staff) return null;
   const role = normalizeStaffRole(staff.role, staff.subrole);
-  if (!planAllowsRole(plan, role)) return null;
-  return { role, plan };
+  if (!roleAvailable(features, role)) return null;
+  return { role, features };
 }
 
 export async function getAccessRole(
@@ -112,14 +106,14 @@ export async function requireShopMember(ctx: QueryCtx, restaurantId: Id<"restaur
 }
 
 // Caller must hold at least one of the given capabilities in the shop, and
-// the shop's plan must include it.
+// the shop must have the feature for it.
 export async function requireCapability(
   ctx: QueryCtx,
   restaurantId: Id<"restaurants">,
   ...capabilities: Capability[]
 ) {
   const access = await requireShopMember(ctx, restaurantId);
-  if (capabilities.some((c) => canInShop(access.role, access.plan, c))) return access;
+  if (capabilities.some((c) => canInShop(access.role, access.features, c))) return access;
   if (capabilities.some((c) => can(access.role, c))) {
     throw new Error("This feature is not part of this cafe's plan");
   }
@@ -136,10 +130,18 @@ export async function requireCanManageRole(
   if (!canManageRole(access.role, target)) {
     throw new Error("Permission denied: only the owner can manage managers");
   }
-  if (!canManageRoleInShop(access.role, access.plan, target)) {
+  if (!canManageRoleInShop(access.role, access.features, target)) {
     throw new Error("This cafe's plan does not include that staff role");
   }
   return access;
+}
+
+// The shop has this feature; for actions that go beyond role capabilities
+// (offers, expenses, QR ordering).
+export function requireFeature(features: readonly FeatureKey[], feature: FeatureKey) {
+  if (!hasFeature(features, feature)) {
+    throw new Error("This feature is not part of this cafe's plan");
+  }
 }
 
 export async function requireSuperAdmin(ctx: QueryCtx) {

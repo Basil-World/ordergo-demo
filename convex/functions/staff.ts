@@ -9,7 +9,7 @@ import {
   requireShopMember,
 } from "./permissions";
 import { normalizeStaffRole } from "../lib/roles";
-import { planValidator } from "../lib/plans";
+import { featureKeyValidator } from "../lib/features";
 
 export const shopRoleValidator = v.union(
   v.literal("manager"),
@@ -50,7 +50,7 @@ function toStaffMember(s: Doc<"staff">) {
 // The caller's role in this restaurant, or null if they have no access.
 export const myRole = query({
   args: { restaurantId: v.id("restaurants") },
-  returns: v.union(v.object({ role: accessRoleValidator, plan: planValidator }), v.null()),
+  returns: v.union(v.object({ role: accessRoleValidator, features: v.array(featureKeyValidator) }), v.null()),
   handler: async (ctx, args) => {
     const user = await getUser(ctx);
     if (!user?.email) return null;

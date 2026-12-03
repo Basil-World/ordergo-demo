@@ -213,9 +213,12 @@ export default function QRMenuClient() {
                     onOpenOrder={() => openView("order")}
                     onOpenInfo={() => setInfoOpen(true)}
                     canOrder={restaurant.canOrder}
+                    showPromoBanners={restaurant.showPromoBanners}
+                    showItemImages={restaurant.showItemImages}
                 />
             ) : (
                 <OrderView
+                    showImages={restaurant.showItemImages}
                     cart={cart}
                     items={items}
                     offers={publicOffers}

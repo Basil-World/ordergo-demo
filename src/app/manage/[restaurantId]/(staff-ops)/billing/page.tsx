@@ -59,7 +59,7 @@ import {
 import { OrderProgress } from "@/components/order-progress";
 import { ExpandableCard } from "@/components/expandable-card";
 import BillingSettingsDialog from "./BillingSettingsDialog";
-import { planHasGst, planOf } from "@/../convex/lib/plans";
+import { featuresOf, hasFeature } from "@/../convex/lib/features";
 import { PAYMENT_BUTTONS, PaymentDialog, type PayableOrder } from "./PaymentDialog";
 import { DayCloseDialog } from "./DayCloseDialog";
 import {
@@ -671,7 +671,7 @@ function PaidActions({
         <Button variant="outline" onClick={() => shareReceipt(billOrders, restaurant)} className="rounded-xl">
           <Share2 className="h-4 w-4" /> Share
         </Button>
-        {planHasGst(planOf(restaurant)) && (
+        {hasFeature(featuresOf(restaurant), "gst") && (
           <Button variant="outline" onClick={() => setGstOpen(true)} className="rounded-xl">
             <FileText className="h-4 w-4" /> GST invoice
           </Button>
