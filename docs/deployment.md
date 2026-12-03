@@ -75,6 +75,7 @@ Do **not** set `DEMO_MODE` on production. Check with `npx convex env list --prod
 | `NEXT_PUBLIC_GOOGLE_SIGN_IN` | `true` only if Google is configured |
 | `NEXT_PUBLIC_SENTRY_DSN` | optional |
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | `production` (optional) |
+| `SUPER_ADMIN_EMAIL` | the super admin account `/superadmin` signs in to (one of the emails in `super-admin.ts`) |
 
 Leave `NEXT_PUBLIC_DEMO_MODE` unset.
 
@@ -82,8 +83,8 @@ Leave `NEXT_PUBLIC_DEMO_MODE` unset.
 
 ## 4. First sign-in
 
-1. Open `https://<your-site>/signup` and create an account with one of the emails in `super-admin.ts`. Confirm the email from your inbox.
-2. As super admin, create each restaurant and enter its owner's email.
+1. Open `https://<your-site>/signup` and create an account with the email you set as `SUPER_ADMIN_EMAIL` (it must be one of the emails in `super-admin.ts`). Use a long, unique password: it is the only thing `/superadmin` asks for. Confirm the email from your inbox.
+2. Open `https://<your-site>/superadmin`, enter that password, and you land on the cafe list as super admin. Create each restaurant, choose its plan and enter its owner's email.
 3. Owners sign up the same way, then add managers and staff on the Staff page. Staff can only create an account after they have been added.
 
 If you are moving data from an older deployment, run the role migration once:
@@ -91,6 +92,12 @@ If you are moving data from an older deployment, run the role migration once:
 ```bash
 npx convex run --prod functions/manage/migrations:migrateStaffRoles
 ```
+
+### Super admin password
+
+- `/superadmin` asks only for the password of the `SUPER_ADMIN_EMAIL` account. Wrong passwords count towards the normal sign-in limit (10 a minute per visitor).
+- To change it, use **Forgot password** on `/login` with that email; the reset signs out every other session.
+- Super admins can also sign in on `/login` with email and password.
 
 ## 5. Every release
 
