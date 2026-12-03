@@ -29,6 +29,7 @@ import type * as functions_tables from "../functions/tables.js";
 import type * as http from "../http.js";
 import type * as lib_demoAccounts from "../lib/demoAccounts.js";
 import type * as lib_demoMode from "../lib/demoMode.js";
+import type * as lib_email from "../lib/email.js";
 import type * as lib_payments from "../lib/payments.js";
 import type * as lib_roles from "../lib/roles.js";
 import type * as lib_themes from "../lib/themes.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/demoAccounts": typeof lib_demoAccounts;
   "lib/demoMode": typeof lib_demoMode;
+  "lib/email": typeof lib_email;
   "lib/payments": typeof lib_payments;
   "lib/roles": typeof lib_roles;
   "lib/themes": typeof lib_themes;
