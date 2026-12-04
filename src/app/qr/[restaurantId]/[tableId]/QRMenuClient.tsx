@@ -73,6 +73,20 @@ export default function QRMenuClient() {
         );
     }
 
+    if (restaurant.suspended) {
+        return (
+            <Shell>
+                <div className="flex min-h-dvh flex-col items-center justify-center space-y-4 p-6 text-center">
+                    <ChefHat className="h-12 w-12 text-neutral-500" />
+                    <h1 className="text-2xl font-bold">{restaurant.name}</h1>
+                    <p className="text-neutral-400">
+                        Online ordering isn&apos;t available right now. Please ask a member of staff.
+                    </p>
+                </div>
+            </Shell>
+        );
+    }
+
     const categories = menu?.categories ?? [];
     const items = (menu?.items ?? []) as MenuItem[];
     const publicOffers = (offers ?? []) as PublicOffer[];

@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { AuthFallback, AuthShell, FormMessage } from "@/components/auth/auth-shell";
 import { authErrorMessage } from "@/components/auth/auth-helpers";
@@ -72,9 +73,8 @@ function ResetPasswordContent() {
             <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="space-y-1.5">
                     <Label htmlFor="password">New password</Label>
-                    <Input
+                    <PasswordInput
                         id="password"
-                        type="password"
                         autoComplete="new-password"
                         required
                         minLength={8}
@@ -85,9 +85,8 @@ function ResetPasswordContent() {
                 </div>
                 <div className="space-y-1.5">
                     <Label htmlFor="confirm">Confirm new password</Label>
-                    <Input
+                    <PasswordInput
                         id="confirm"
-                        type="password"
                         autoComplete="new-password"
                         required
                         value={confirm}

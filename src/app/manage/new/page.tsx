@@ -27,6 +27,7 @@ import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -477,7 +478,7 @@ function Onboarding() {
                                             Set a username and password to hand over, instead of the owner signing up with their email.
                                         </p>
                                     </div>
-                                    <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="grid gap-4">
                                         <FormField
                                             control={form.control}
                                             name="ownerUsername"
@@ -499,8 +500,7 @@ function Onboarding() {
                                                 <FormItem>
                                                     <FormLabel>Password</FormLabel>
                                                     <FormControl>
-                                                        <Input
-                                                            type="password"
+                                                        <PasswordInput
                                                             autoComplete="new-password"
                                                             placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                                                             {...field}
@@ -726,8 +726,7 @@ function Onboarding() {
                                                         <FormItem>
                                                             <FormLabel>Password</FormLabel>
                                                             <FormControl>
-                                                                <Input
-                                                                    type="password"
+                                                                <PasswordInput
                                                                     autoComplete="new-password"
                                                                     placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                                                                     {...field}
@@ -868,15 +867,16 @@ function Stepper({ steps, step }: { steps: readonly { title: string; description
                 const current = i === step;
                 return (
                     <li key={s.title} aria-current={current ? "step" : undefined} className="space-y-2">
-                        <div className={cn("h-1.5 rounded-full", done || current ? "bg-primary" : "bg-muted")} />
+                        {/* Brand orange, to match the OrderGo logo. */}
+                        <div className={cn("h-1.5 rounded-full", done || current ? "bg-orange-500" : "bg-muted")} />
                         <div className="flex items-start gap-2">
                             <span
                                 className={cn(
                                     "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                                     done
-                                        ? "bg-primary text-primary-foreground"
+                                        ? "bg-orange-500 text-white"
                                         : current
-                                          ? "border-2 border-primary text-primary"
+                                          ? "border-2 border-orange-500 text-orange-600 dark:text-orange-400"
                                           : "border text-muted-foreground"
                                 )}
                             >

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { LoaderCircle } from "lucide-react";
 import {
@@ -157,9 +158,8 @@ function LoginContent() {
                             Forgot password?
                         </Link>
                     </div>
-                    <Input
+                    <PasswordInput
                         id="password"
-                        type="password"
                         autoComplete="current-password"
                         required
                         value={password}

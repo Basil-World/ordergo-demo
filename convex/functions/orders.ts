@@ -68,6 +68,9 @@ export const create = mutation({
     // Names and prices come from the menu/offers, so a customer cannot change them.
     const restaurant = await ctx.db.get(args.restaurantId);
     const features = featuresOf(restaurant);
+    if (restaurant?.suspended) {
+      throw new ConvexError("This cafe is not taking orders right now. Please ask a member of staff.");
+    }
     if (!restaurant || !hasFeature(features, "orders")) {
       throw new ConvexError("This menu is view-only. Please order with a member of staff.");
     }

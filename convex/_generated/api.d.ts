@@ -32,6 +32,8 @@ import type * as lib_dashboardWidgets from "../lib/dashboardWidgets.js";
 import type * as lib_email from "../lib/email.js";
 import type * as lib_features from "../lib/features.js";
 import type * as lib_logins from "../lib/logins.js";
+import type * as lib_orderQueries from "../lib/orderQueries.js";
+import type * as lib_ownership from "../lib/ownership.js";
 import type * as lib_payments from "../lib/payments.js";
 import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_roles from "../lib/roles.js";
@@ -69,6 +71,8 @@ declare const fullApi: ApiFromModules<{
   "lib/email": typeof lib_email;
   "lib/features": typeof lib_features;
   "lib/logins": typeof lib_logins;
+  "lib/orderQueries": typeof lib_orderQueries;
+  "lib/ownership": typeof lib_ownership;
   "lib/payments": typeof lib_payments;
   "lib/rateLimits": typeof lib_rateLimits;
   "lib/roles": typeof lib_roles;

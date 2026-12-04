@@ -32,6 +32,14 @@ export default defineSchema({
     plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
     showPromoBanners: v.optional(v.boolean()),
     showItemImages: v.optional(v.boolean()),
+    // Switched off by a super admin (e.g. unpaid): owners and staff lose
+    // access and the QR menu stops taking orders. Data is kept.
+    suspended: v.optional(v.boolean()),
+    suspendedAt: v.optional(v.number()),
+    // Set when the owner upgraded themselves from Settings: the features
+    // before the upgrade, so they can switch back (functions/plans.ts).
+    previousFeatures: v.optional(v.array(featureKeyValidator)),
+    planChangedAt: v.optional(v.number()),
   }).index("by_owner", ["ownerEmail"]),
 
   // Monthly prices for cafe features, edited by super admins. One document;

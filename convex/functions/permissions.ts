@@ -62,15 +62,21 @@ export async function getStaffRecord(ctx: QueryCtx, email: string, restaurantId:
 // Resolves the caller's role in a shop (super_admin > owner > staff role)
 // together with the shop's features. Staff whose role needs a feature the
 // shop does not have (e.g. a waiter without QR ordering) get no access.
+//
+// A suspended shop gives nobody but super admins access. Pass
+// `includeSuspended` only to say who *would* have access (to show them the
+// "suspended" notice), never to authorize anything.
 export async function getShopAccess(
   ctx: QueryCtx,
   email: string,
-  restaurantId: Id<"restaurants">
+  restaurantId: Id<"restaurants">,
+  includeSuspended = false
 ): Promise<{ role: AccessRole; features: FeatureKey[] } | null> {
   const restaurant = await ctx.db.get(restaurantId);
   if (!restaurant) return null;
   const features = featuresOf(restaurant);
   if (isSuperAdmin(email)) return { role: "super_admin", features };
+  if (restaurant.suspended && !includeSuspended) return null;
   if (restaurant.ownerEmail && restaurant.ownerEmail === email) return { role: "owner", features };
 
   const staff = await getStaffRecord(ctx, email, restaurantId);
@@ -83,9 +89,10 @@ export async function getShopAccess(
 export async function getAccessRole(
   ctx: QueryCtx,
   email: string,
-  restaurantId: Id<"restaurants">
+  restaurantId: Id<"restaurants">,
+  includeSuspended = false
 ): Promise<AccessRole | null> {
-  return (await getShopAccess(ctx, email, restaurantId))?.role ?? null;
+  return (await getShopAccess(ctx, email, restaurantId, includeSuspended))?.role ?? null;
 }
 
 export async function getAccess(ctx: QueryCtx, restaurantId: Id<"restaurants">) {

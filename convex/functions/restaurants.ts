@@ -29,6 +29,10 @@ const restaurantFields = {
   plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
   showPromoBanners: v.optional(v.boolean()),
   showItemImages: v.optional(v.boolean()),
+  suspended: v.optional(v.boolean()),
+  suspendedAt: v.optional(v.number()),
+  previousFeatures: v.optional(v.array(featureKeyValidator)),
+  planChangedAt: v.optional(v.number()),
 };
 
 // Effective features, and gstEnabled as it applies today: off without the
@@ -120,7 +124,9 @@ export const list = query({
             console.error("Failed to get logo URL for restaurant:", r._id, error);
           }
         }
-        const myRole = await getAccessRole(ctx, user.email, r._id);
+        // Suspended shops stay in the list (marked suspended) so owners and
+        // staff see why they cannot open them; every other function refuses.
+        const myRole = await getAccessRole(ctx, user.email, r._id, true);
         return myRole ? { ...withEffectiveFeatures(r), logoUrl, myRole } : null;
       })
     ).then((rows) => rows.filter((row) => row !== null));
@@ -157,13 +163,29 @@ export const getPublic = query({
       canOrder: v.boolean(),
       showPromoBanners: v.boolean(),
       showItemImages: v.boolean(),
+      // The cafe is switched off: the QR page shows only a notice.
+      suspended: v.boolean(),
     }),
     v.null()
   ),
   handler: async (ctx, args) => {
     const r = await ctx.db.get(args.id);
     if (!r) return null;
+    if (r.suspended) {
+      // Only the name, for the "not available" notice.
+      return {
+        _id: r._id,
+        name: r.name,
+        address: "",
+        currency: r.currency,
+        canOrder: false,
+        showPromoBanners: false,
+        showItemImages: false,
+        suspended: true,
+      };
+    }
     return {
+      suspended: false,
       _id: r._id,
       name: r.name,
       address: r.address,
@@ -175,6 +197,39 @@ export const getPublic = query({
       showPromoBanners: hasFeature(featuresOf(r), "promoBanners"),
       showItemImages: hasFeature(featuresOf(r), "foodPhotos"),
     };
+  },
+});
+
+// Switch a cafe off or back on (Super Admin only). While suspended, owners
+// and staff cannot use OrderGo for it and the QR menu takes no orders;
+// nothing is deleted.
+export const setSuspended = mutation({
+  args: { id: v.id("restaurants"), suspended: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const r = await ctx.db.get(args.id);
+    if (!r) throw new Error("Restaurant not found");
+    await ctx.db.patch(args.id, {
+      suspended: args.suspended || undefined,
+      suspendedAt: args.suspended ? Date.now() : undefined,
+    });
+    return null;
+  },
+});
+
+// Tells a member of a suspended cafe why they cannot open it. Null when the
+// cafe is not suspended or the caller never worked there.
+export const suspensionNotice = query({
+  args: { id: v.id("restaurants") },
+  returns: v.union(v.object({ name: v.string() }), v.null()),
+  handler: async (ctx, args) => {
+    const user = await getUser(ctx);
+    if (!user?.email) return null;
+    const r = await ctx.db.get(args.id);
+    if (!r?.suspended) return null;
+    const role = await getAccessRole(ctx, user.email, args.id, true);
+    return role ? { name: r.name } : null;
   },
 });
 

@@ -18,6 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import {
   Select,
   SelectContent,
@@ -346,7 +347,7 @@ export default function StaffPage() {
                       <FormItem>
                         <FormLabel>Password</FormLabel>
                         <FormControl>
-                          <Input type="password" autoComplete="new-password" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} {...field} className={inputClass} />
+                          <PasswordInput autoComplete="new-password" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} {...field} className={inputClass} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -525,8 +526,7 @@ export default function StaffPage() {
                     <FormItem>
                       <FormLabel>{editingStaff?.username ? "New password" : "Password"}</FormLabel>
                       <FormControl>
-                        <Input
-                          type="password"
+                        <PasswordInput
                           autoComplete="new-password"
                           placeholder={editingStaff?.username ? "Leave blank to keep the current one" : `At least ${MIN_PASSWORD_LENGTH} characters`}
                           {...field}

@@ -34,9 +34,13 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useState } from "react";
 import Link from "next/link";
 import { Plus, Store, Trash, Pencil } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -83,18 +87,18 @@ export default function AdminDashboard() {
     return (
         <>
             <div className="container mx-auto py-10 px-4 sm:px-6">
-                <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex w-full items-start justify-between gap-3 sm:w-auto">
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-                            <p className="text-muted-foreground">
-                                Manage your restaurants and settings.
-                            </p>
-                        </div>
-                        {/* On phones the profile sits beside the title; wider screens show it with the buttons. */}
-                        <div className="sm:hidden">
+                <div className="mb-8 space-y-4">
+                    {/* Logo, title and profile share one vertically centered row; subtitle sits below. */}
+                    <div>
+                        <div className="flex items-center gap-3">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src="/icon0.svg" alt="OrderGo" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl" />
+                            <h1 className="min-w-0 flex-1 truncate text-3xl font-bold tracking-tight">Dashboard</h1>
                             <ProfileMenu roleLabel={isSuperAdminUser ? ROLE_LABELS.super_admin : null} />
                         </div>
+                        <p className="mt-2 text-muted-foreground">
+                            Manage your restaurants and settings.
+                        </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                         <ModeToggle />
@@ -106,9 +110,6 @@ export default function AdminDashboard() {
                                 </Link>
                             </Button>
                         )}
-                        <div className="hidden sm:block">
-                            <ProfileMenu roleLabel={isSuperAdminUser ? ROLE_LABELS.super_admin : null} />
-                        </div>
                     </div>
                 </div>
 
@@ -142,6 +143,23 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
     const updateRestaurant = useMutation(api.functions.restaurants.update);
     const setOwnerLogin = useAction(api.functions.logins.setOwnerLogin);
     const deleteRestaurant = useMutation(api.functions.restaurants.remove);
+    const setSuspended = useMutation(api.functions.restaurants.setSuspended);
+    const [isSuspendOpen, setIsSuspendOpen] = useState(false);
+    const [isSwitching, setIsSwitching] = useState(false);
+    const suspended = !!restaurant.suspended;
+
+    const changeSuspended = async (next: boolean) => {
+        setIsSwitching(true);
+        try {
+            await setSuspended({ id: restaurant._id, suspended: next });
+            handleSuccess(next ? `${restaurant.name} is switched off` : `${restaurant.name} is active again`);
+            setIsSuspendOpen(false);
+        } catch (error) {
+            handleError(error, "Failed to change cafe status");
+        } finally {
+            setIsSwitching(false);
+        }
+    };
 
     const editForm = useForm<z.infer<typeof editRestaurantSchema>>({
         resolver: zodResolver(editRestaurantSchema),
@@ -217,10 +235,16 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
 
     return (
         <Card
-            className="hover:bg-muted/50 transition-colors relative group overflow-hidden"
-            style={{ borderTopWidth: "4px", borderTopColor: cardTheme.hex }}
+            className={cn(
+                "transition-colors relative group overflow-hidden",
+                suspended ? "bg-muted/40" : "hover:bg-muted/50"
+            )}
+            style={{ borderTopWidth: "4px", borderTopColor: suspended ? "var(--muted-foreground)" : cardTheme.hex }}
         >
-            <Link href={homeHref(restaurant._id, restaurant.myRole, featuresOf(restaurant))} className="absolute inset-0 z-0" />
+            {/* Owners and staff cannot open a switched-off cafe; super admins still can. */}
+            {(!suspended || isSuperAdmin) && (
+                <Link href={homeHref(restaurant._id, restaurant.myRole, featuresOf(restaurant))} className="absolute inset-0 z-0" />
+            )}
             {isSuperAdmin && (
                 <div className="absolute top-3 right-3 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
@@ -342,7 +366,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                             )}
                                         />
                                     </div>
-                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="grid gap-4">
                                         <FormField
                                             control={editForm.control}
                                             name="ownerUsername"
@@ -364,8 +388,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                                 <FormItem>
                                                     <FormLabel>{restaurant.ownerUsername ? "New Owner Password" : "Owner Password"}</FormLabel>
                                                     <FormControl>
-                                                        <Input
-                                                            type="password"
+                                                        <PasswordInput
                                                             autoComplete="new-password"
                                                             placeholder={restaurant.ownerUsername ? "Leave blank to keep" : `At least ${MIN_PASSWORD_LENGTH} characters`}
                                                             {...field}
@@ -480,8 +503,11 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                         <Store className="h-6 w-6 text-muted-foreground" />
                     </div>
                 )}
-                <div>
-                    <CardTitle>{restaurant.name}</CardTitle>
+                <div className="min-w-0">
+                    <CardTitle className="flex flex-wrap items-center gap-2">
+                        {restaurant.name}
+                        {suspended && <Badge variant="destructive">Switched off</Badge>}
+                    </CardTitle>
                     <CardDescription>{restaurant.address}</CardDescription>
                 </div>
             </CardHeader>
@@ -493,7 +519,55 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                         Plan: <FeatureSummary features={featuresOf(restaurant)} />
                     </p>
                 )}
+                {suspended && !isSuperAdmin && (
+                    <p className="font-medium text-destructive">
+                        This cafe is switched off. Contact OrderGo to restore access.
+                    </p>
+                )}
             </CardContent>
+
+            {isSuperAdmin && (
+                <div className="relative z-10 flex items-center justify-between gap-3 border-t px-6 pt-3">
+                    <label htmlFor={`active-${restaurant._id}`} className="text-sm">
+                        <span className="font-medium">{suspended ? "Switched off" : "Active"}</span>
+                        <span className="block text-xs text-muted-foreground">
+                            {suspended ? "Owner, staff and QR orders are blocked" : "Cafe can use OrderGo"}
+                        </span>
+                    </label>
+                    <Switch
+                        id={`active-${restaurant._id}`}
+                        checked={!suspended}
+                        disabled={isSwitching}
+                        aria-label={suspended ? `Switch ${restaurant.name} back on` : `Switch off ${restaurant.name}`}
+                        className="data-[state=checked]:bg-orange-500"
+                        onCheckedChange={(on) => (on ? changeSuspended(false) : setIsSuspendOpen(true))}
+                    />
+                    <AlertDialog open={isSuspendOpen} onOpenChange={setIsSuspendOpen}>
+                        <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Switch off {restaurant.name}?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    The owner and staff will be signed out of this cafe and the QR menu will stop taking
+                                    orders. Nothing is deleted, and you can switch it back on at any time.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel disabled={isSwitching}>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                    disabled={isSwitching}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        changeSuspended(true);
+                                    }}
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                    Switch off
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                </div>
+            )}
         </Card>
     );
 }

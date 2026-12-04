@@ -184,6 +184,30 @@ export const PRESETS: readonly { id: string; label: string; features: readonly F
   { id: "all", label: "Everything", features: FEATURE_KEYS },
 ];
 
+// ---- Plan upgrades ----------------------------------------------------------
+
+type Plan = { id: string; label: string; features: FeatureKey[] };
+
+// The biggest preset the cafe fully has, or "Custom" when it has none.
+export function currentPlanLabel(features: readonly FeatureKey[]): string {
+  let label = "Custom";
+  for (const preset of PRESETS) {
+    if (preset.features.every((k) => features.includes(k))) label = preset.label;
+  }
+  return label;
+}
+
+// The next preset up (Menu only -> Billing -> Everything). Features the cafe
+// already has are always kept, so an upgrade never takes anything away.
+// Null when the cafe already has everything.
+export function nextPlan(features: readonly FeatureKey[]): Plan | null {
+  for (const preset of PRESETS) {
+    if (preset.features.every((k) => features.includes(k))) continue;
+    return { id: preset.id, label: preset.label, features: withRequirements([...features, ...preset.features]) };
+  }
+  return null;
+}
+
 // ---- A cafe's features ------------------------------------------------------
 
 type RestaurantFeatureFields = {

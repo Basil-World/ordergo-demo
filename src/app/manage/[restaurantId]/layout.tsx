@@ -9,7 +9,8 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { AppSidebar } from "@/components/app-sidebar";
 import { ModeToggle } from "@/components/mode-toggle";
 import { useRestaurantStore } from "@/lib/stores/restaurant-store";
-import { Loader2 } from "lucide-react";
+import { Ban, Loader2 } from "lucide-react";
+import Link from "next/link";
 
 import { BottomNav } from "@/components/bottom-nav";
 import { RoleGate } from "@/components/role-gate";
@@ -44,9 +45,30 @@ function LayoutContent({
     }
   }, [restaurant, restaurantId, paramsReady, setRestaurant]);
 
+  // Set when a super admin has switched this cafe off for the caller.
+  const suspension = useQuery(
+    api.functions.restaurants.suspensionNotice,
+    paramsReady && restaurant === null ? { id: restaurantId } : "skip"
+  );
+
   // use cached data or fresh data
   const displayData = cachedRestaurant ?? restaurant;
   const showLoader = !paramsReady || (!displayData && restaurant === undefined);
+
+  if (restaurant === null && suspension) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <Ban className="h-12 w-12 text-destructive" />
+        <h1 className="text-2xl font-bold">{suspension.name} is switched off</h1>
+        <p className="max-w-sm text-muted-foreground">
+          OrderGo is not available for this cafe right now. Contact OrderGo to restore access. Your data is safe.
+        </p>
+        <Link href="/manage" className="text-sm font-medium text-orange-600 hover:underline">
+          Back to your cafes
+        </Link>
+      </div>
+    );
+  }
 
   if (showLoader) {
     return (
