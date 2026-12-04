@@ -1,4 +1,4 @@
-import { internalMutation, action } from "../../../_generated/server";
+import { internalMutation, internalAction } from "../../../_generated/server";
 import { v } from "convex/values";
 import { Id } from "../../../_generated/dataModel";
 import { internal } from "../../../_generated/api";
@@ -202,7 +202,7 @@ export const seedFoodStoryInternal = internalMutation({
   },
 });
 
-export const seedFoodStory = action({
+export const seedFoodStory = internalAction({
   args: {},
   returns: v.object({
     restaurantCreated: v.boolean(),

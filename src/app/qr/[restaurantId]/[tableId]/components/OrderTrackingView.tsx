@@ -15,6 +15,8 @@ export type TrackedOrder = {
   readyAt?: number;
   servedAt?: number;
   paidAt?: number;
+  offerTitle?: string;
+  offerDiscount?: number;
   orderNumber?: number;
 };
 
@@ -45,9 +47,20 @@ type Props = {
   onBack: () => void;
   onOrderMore: () => void;
   onViewReceipt?: () => void;
+  // Dish photos are a per-cafe option set by the super admin.
+  showImages?: boolean;
 };
 
-export function OrderTrackingView({ order, tableLabel, imageOf, format, onBack, onOrderMore, onViewReceipt }: Props) {
+export function OrderTrackingView({
+  order,
+  tableLabel,
+  imageOf,
+  format,
+  onBack,
+  onOrderMore,
+  onViewReceipt,
+  showImages = true,
+}: Props) {
   let lines: OrderLine[] = [];
   try {
     lines = JSON.parse(order.items);
@@ -171,7 +184,7 @@ export function OrderTrackingView({ order, tableLabel, imageOf, format, onBack, 
           <ul className="mt-4 space-y-4">
             {lines.map((line, idx) => (
               <li key={`${line.itemId}-${idx}`} className="flex items-center gap-4">
-                <Plate src={imageOf(line.itemId)} alt={line.name} size="sm" />
+                {showImages && <Plate src={imageOf(line.itemId)} alt={line.name} size="sm" />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{line.name}</p>
                   <p className="mt-0.5 text-xs text-neutral-500">
@@ -184,6 +197,12 @@ export function OrderTrackingView({ order, tableLabel, imageOf, format, onBack, 
               </li>
             ))}
           </ul>
+          {order.offerDiscount ? (
+            <div className="mt-4 flex items-center justify-between text-xs text-green-700">
+              <span>{order.offerTitle ?? "Offer discount"}</span>
+              <span className="font-semibold tabular-nums">-{format(order.offerDiscount)}</span>
+            </div>
+          ) : null}
           <div className="mt-5 flex items-center justify-between border-t border-neutral-100 pt-4">
             <span className="text-sm text-neutral-500">Total</span>
             <span className="text-xl font-bold tabular-nums">{format(order.totalAmount)}</span>

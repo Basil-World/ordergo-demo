@@ -1,4 +1,4 @@
-import { internalMutation, action } from "../../_generated/server";
+import { internalMutation, internalAction } from "../../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../../_generated/api";
 
@@ -86,7 +86,7 @@ export const resetAuthDatabase = internalMutation({
   },
 });
 
-export const resetEverything = action({
+export const resetEverything = internalAction({
   args: {},
   returns: v.object({
     success: v.boolean(),

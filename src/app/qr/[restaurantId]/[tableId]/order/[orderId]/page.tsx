@@ -35,11 +35,12 @@ function OrderTrackingContent() {
                       typeof restaurantId === "string" && !restaurantId.startsWith("%%") &&
                       typeof tableId === "string" && !tableId.startsWith("%%");
 
-  const order = useQuery(api.functions.orders.get, paramsReady ? { orderId } : "skip");
-  const restaurant = useQuery(api.functions.restaurants.get, paramsReady ? { id: restaurantId } : "skip");
+  const order = useQuery(api.functions.orders.get, paramsReady ? { orderId, tableId } : "skip");
+  const restaurant = useQuery(api.functions.restaurants.getPublic, paramsReady ? { id: restaurantId } : "skip");
   const table = useQuery(api.functions.tables.get, paramsReady ? { tableId } : "skip");
   // Only used for dish photos; the order itself stores names and prices.
   const menu = useQuery(api.functions.menu.getFullMenu, paramsReady ? { restaurantId } : "skip");
+  const offers = useQuery(api.functions.offers.listPublic, paramsReady ? { restaurantId } : "skip");
 
   const menuHref = `/qr/${restaurantId}/${tableId}`;
   const tableNumber = table?.number ?? parseInt(String(tableId).slice(-2), 16) % 100;
@@ -66,7 +67,10 @@ function OrderTrackingContent() {
     );
   }
 
-  const images = new Map((menu?.items ?? []).map((i) => [i._id as string, i.imageUrl]));
+  const images = new Map<string, string | undefined>([
+    ...(menu?.items ?? []).map((i) => [i._id as string, i.imageUrl] as const),
+    ...(offers ?? []).map((o) => [o._id as string, o.imageUrl] as const),
+  ]);
   const isPaid = order.status === "paid" || order.status === "completed";
 
   return (
@@ -79,6 +83,7 @@ function OrderTrackingContent() {
         onBack={() => router.push(menuHref)}
         onOrderMore={() => router.push(menuHref)}
         onViewReceipt={isPaid ? () => setReceiptOpen(true) : undefined}
+        showImages={restaurant.showItemImages}
       />
 
       <Dialog open={receiptOpen} onOpenChange={setReceiptOpen}>

@@ -9,9 +9,12 @@ import { toast } from "sonner";
 interface UseImageUploadProps {
   onUploadComplete?: (storageId: Id<"_storage">, url: string) => void;
   initialPreviewUrl?: string;
+  // The shop the image belongs to. Leave out only for a new shop's logo
+  // (super admins only).
+  restaurantId?: Id<"restaurants">;
 }
 
-export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImageUploadProps = {}) {
+export function useImageUpload({ onUploadComplete, initialPreviewUrl, restaurantId }: UseImageUploadProps = {}) {
   const generateUploadUrl = useMutation(api.functions.storage.generateUploadUrl);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -20,89 +23,62 @@ export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImage
   const [isUploading, setIsUploading] = useState(false);
   const [storageId, setStorageId] = useState<Id<"_storage"> | null>(null);
 
-  useEffect(() => {
-    if (initialPreviewUrl) {
-      setPreviewUrl(initialPreviewUrl);
-    }
-  }, [initialPreviewUrl]);
+  // Show a new initial image when the caller passes one (e.g. opening the
+  // editor for another item). Adjusted during render, not in an effect.
+  const [lastInitialUrl, setLastInitialUrl] = useState(initialPreviewUrl);
+  if (initialPreviewUrl !== lastInitialUrl) {
+    setLastInitialUrl(initialPreviewUrl);
+    if (initialPreviewUrl) setPreviewUrl(initialPreviewUrl);
+  }
 
   const handleThumbnailClick = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
 
+  // Resizes to at most 1200px and re-encodes as WebP (JPEG where the browser
+  // cannot make WebP). Browsers that cannot encode a requested type return a
+  // PNG instead of failing, so the result type is checked: an uncompressed
+  // PNG of a photo is ~8x larger and made uploads and menus slow.
   const compressImage = async (file: File): Promise<Blob> => {
-    return new Promise((resolve, reject) => {
+    const MAX_SIZE = 1200;
+    const objectUrl = URL.createObjectURL(file);
+    try {
       const img = new Image();
-      const reader = new FileReader();
+      img.src = objectUrl;
+      await img.decode();
 
-      reader.onload = (e) => {
-        img.src = e.target?.result as string;
-      };
+      const scale = Math.min(1, MAX_SIZE / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas context not available");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-      reader.onerror = reject;
-
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return reject(new Error("Canvas context not available"));
-
-        // Max dimensions
-        const MAX_WIDTH = 1200;
-        const MAX_HEIGHT = 1200;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        ctx.drawImage(img, 0, 0, width, height);
-
-        // Convert to blob (AVIF if supported, else WebP)
-        canvas.toBlob(
-          (blob) => {
-            if (blob) {
-              resolve(blob);
-            } else {
-               // Fallback to WebP
-               canvas.toBlob(
-                   (blobWebP) => {
-                       if (blobWebP) resolve(blobWebP);
-                       else reject(new Error("Compression failed"));
-                   },
-                   "image/webp",
-                   0.8
-               )
-            }
-          },
-          "image/avif",
-          0.8
-        );
-      };
-      
-      reader.readAsDataURL(file);
-    });
+      const encode = (type: string) =>
+        new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.8));
+      const webp = await encode("image/webp");
+      if (webp && webp.type === "image/webp") return webp;
+      const jpeg = await encode("image/jpeg");
+      if (jpeg && jpeg.type === "image/jpeg") return jpeg;
+      throw new Error("Compression failed");
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
   };
 
   const uploadToConvex = async (file: File) => {
     setIsUploading(true);
+    // Show the chosen picture straight away while it uploads.
+    const localPreview = URL.createObjectURL(file);
+    setPreviewUrl(localPreview);
     try {
-        // 1. Generate Upload URL
-        const postUrl = await generateUploadUrl();
-        
-        // 2. Compress
-        const compressedBlob = await compressImage(file);
-        
+        // 1 + 2. Get the upload URL and compress at the same time.
+        const [postUrl, compressedBlob] = await Promise.all([
+          generateUploadUrl({ restaurantId }),
+          compressImage(file),
+        ]);
+
         // 3. POST to Convex
         const result = await fetch(postUrl, {
             method: "POST",
@@ -115,15 +91,13 @@ export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImage
         const { storageId } = await result.json();
         setStorageId(storageId);
         
-        // Use the object URL for preview immediately
-        const objectUrl = URL.createObjectURL(compressedBlob);
-        setPreviewUrl(objectUrl);
-        
-        onUploadComplete?.(storageId, objectUrl);
+        onUploadComplete?.(storageId, localPreview);
         toast.success("Image uploaded");
-        
+
     } catch (error) {
         console.error(error);
+        URL.revokeObjectURL(localPreview);
+        setPreviewUrl(initialPreviewUrl || null);
         toast.error("Failed to upload image");
     } finally {
         setIsUploading(false);
@@ -138,7 +112,7 @@ export function useImageUpload({ onUploadComplete, initialPreviewUrl }: UseImage
         await uploadToConvex(file);
       }
     },
-    [generateUploadUrl, onUploadComplete]
+    [generateUploadUrl, onUploadComplete, restaurantId]
   );
 
   const handleRemove = useCallback(() => {

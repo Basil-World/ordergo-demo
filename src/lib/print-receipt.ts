@@ -2,6 +2,21 @@
 * Utility for printing receipts in thermal printer format
 */
 
+/**
+ * Escapes text for an HTML string. Receipts are written as HTML into a popup
+ * that shares this app's origin, so every value that comes from people
+ * (customer names, item names, shop details, expense titles) must go through
+ * this, or a customer could run script in the cashier's session.
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 interface PrintReceiptOptions {
   content: string;
   title?: string;
@@ -50,7 +65,7 @@ export function printReceipt({ content, title = "Receipt" }: PrintReceiptOptions
     <!DOCTYPE html>
     <html>
       <head>
-        <title>${title}</title>
+        <title>${escapeHtml(title)}</title>
         ${styles}
       </head>
       <body>
@@ -82,6 +97,13 @@ export function generateReceiptHTML(
     createdAt: number;
     paidAt?: number;
     items: string;
+    orderNumber?: number;
+    billNumber?: number;
+    paymentMethod?: "cash" | "upi" | "card";
+    originalAmount?: number;
+    discountAmount?: number;
+    tipAmount?: number;
+    cashReceived?: number;
   },
   restaurant: {
     name: string;
@@ -108,14 +130,25 @@ export function generateReceiptHTML(
   const isGstEnabled = restaurant.gstEnabled ?? false;
   const gstPercentage = isGstEnabled ? (restaurant.gstPercentage ?? 0) : 0;
 
-  // Total Amount from order is treated as Subtotal (Item Total)
-  const subtotal = order.totalAmount;
+  // Item total before any discount; order.totalAmount is the discounted total.
+  const subtotal = order.originalAmount ?? order.totalAmount;
+  const discount = order.discountAmount ?? 0;
+  const tip = order.tipAmount ?? 0;
 
-  // Calculate GST Amount separately
-  const gstAmount = subtotal * (gstPercentage / 100);
+  // GST on the discounted total, added on top
+  const gstAmount = order.totalAmount * (gstPercentage / 100);
 
   // Final Total to Pay
-  const finalTotal = subtotal + gstAmount;
+  const finalTotal = order.totalAmount + gstAmount + tip;
+  const methodLabel = order.paymentMethod
+    ? { cash: "Cash", upi: "UPI", card: "Card" }[order.paymentMethod]
+    : undefined;
+  const change =
+    order.paymentMethod === "cash" && order.cashReceived !== undefined
+      ? order.cashReceived - finalTotal
+      : undefined;
+  const line = (label: string, value: string) =>
+    `<div style="display: flex; justify-content: space-between; margin-top: 5px;"><span>${label}</span><span>${value}</span></div>`;
 
   const currencySymbol = restaurant.currency === "INR" ? "₹" : "$";
 
@@ -138,29 +171,29 @@ export function generateReceiptHTML(
   const itemsHTML = items.map(item => `
     <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
       <span style="width: 25px;">${item.quantity}</span>
-      <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 5px;">${item.name}</span>
+      <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 5px;">${escapeHtml(item.name)}</span>
       <span style="text-align: right; min-width: 60px;">${currencySymbol}${(item.price * item.quantity).toFixed(2)}</span>
     </div>
   `).join("");
 
   return `
     <div style="text-align: center; border-bottom: 2px dashed #000; padding-bottom: 10px; margin-bottom: 10px;">
-      <div style="font-size: 14px; font-weight: bold; text-transform: uppercase;">${restaurant.name}</div>
-      <div style="margin-top: 5px; font-size: 10px;">${restaurant.address}</div>
-      ${restaurant.phone ? `<div style="font-size: 10px;">Phone: ${restaurant.phone}</div>` : ""}
-      ${restaurant.gstEnabled && restaurant.gstNumber ? `<div style="margin-top: 2px; font-size: 10px;">GST: ${restaurant.gstNumber}</div>` : ""}
+      <div style="font-size: 14px; font-weight: bold; text-transform: uppercase;">${escapeHtml(restaurant.name)}</div>
+      <div style="margin-top: 5px; font-size: 10px;">${escapeHtml(restaurant.address)}</div>
+      ${restaurant.phone ? `<div style="font-size: 10px;">Phone: ${escapeHtml(restaurant.phone)}</div>` : ""}
+      ${restaurant.gstEnabled && restaurant.gstNumber ? `<div style="margin-top: 2px; font-size: 10px;">GST: ${escapeHtml(restaurant.gstNumber)}</div>` : ""}
     </div>
 
     <div style="border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; font-size: 11px;">
       <div style="display: flex; justify-content: space-between;">
-        <span>Order #${orderId}</span>
+        <span>${order.billNumber !== undefined ? `Bill No. ${order.billNumber}` : `Order #${order.orderNumber ?? orderId}`}</span>
         <span>Table: ${tableNumber}</span>
       </div>
       <div style="display: flex; justify-content: space-between; margin-top: 5px;">
         <span>${formatDate(orderDate)}</span>
         <span>${formatTime(orderDate)}</span>
       </div>
-      ${order.customerName ? `<div style="margin-top: 5px;">Customer: ${order.customerName}</div>` : ""}
+      ${order.customerName ? `<div style="margin-top: 5px;">Customer: ${escapeHtml(order.customerName)}</div>` : ""}
     </div>
 
     <div style="border-bottom: 1px solid #000; padding-bottom: 5px; margin-bottom: 5px; font-weight: bold; font-size: 11px;">
@@ -180,12 +213,14 @@ export function generateReceiptHTML(
         <span>Subtotal</span>
         <span>${currencySymbol}${subtotal.toFixed(2)}</span>
       </div>
+      ${discount > 0 ? line("Discount", `-${currencySymbol}${discount.toFixed(2)}`) : ""}
       ${isGstEnabled && gstPercentage > 0 ? `
         <div style="display: flex; justify-content: space-between; margin-top: 5px;">
           <span>GST (${gstPercentage}%)</span>
           <span>${currencySymbol}${gstAmount.toFixed(2)}</span>
         </div>
       ` : ""}
+      ${tip > 0 ? line("Tip", `${currencySymbol}${tip.toFixed(2)}`) : ""}
       <div style="display: flex; justify-content: space-between; margin-top: 10px; font-weight: bold; font-size: 14px;">
         <span>TOTAL</span>
         <span>${currencySymbol}${finalTotal.toFixed(2)}</span>
@@ -194,7 +229,8 @@ export function generateReceiptHTML(
 
     ${order.paidAt ? `
       <div style="text-align: center; margin-bottom: 10px; border-bottom: 1px dashed #000; padding-bottom: 10px; font-size: 11px;">
-        <strong>PAID</strong> ${formatDate(new Date(order.paidAt))} ${formatTime(new Date(order.paidAt))}
+        <strong>PAID</strong>${methodLabel ? ` by ${methodLabel}` : ""} ${formatDate(new Date(order.paidAt))} ${formatTime(new Date(order.paidAt))}
+        ${change !== undefined ? `<div style="margin-top: 4px;">Cash ${currencySymbol}${order.cashReceived!.toFixed(2)} &middot; Balance ${currencySymbol}${change.toFixed(2)}</div>` : ""}
       </div>
     ` : ""}
 
@@ -216,6 +252,13 @@ export function printOrderReceipt(
     createdAt: number;
     paidAt?: number;
     items: string;
+    orderNumber?: number;
+    billNumber?: number;
+    paymentMethod?: "cash" | "upi" | "card";
+    originalAmount?: number;
+    discountAmount?: number;
+    tipAmount?: number;
+    cashReceived?: number;
   },
   restaurant: {
     name: string;
@@ -229,5 +272,8 @@ export function printOrderReceipt(
   tableNumber: number
 ): void {
   const content = generateReceiptHTML(order, restaurant, tableNumber);
-  printReceipt({ content, title: `Receipt #${order._id.slice(-4).toUpperCase()}` });
+  printReceipt({
+    content,
+    title: order.billNumber !== undefined ? `Bill ${order.billNumber}` : `Receipt #${order._id.slice(-4).toUpperCase()}`,
+  });
 }

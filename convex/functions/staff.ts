@@ -3,12 +3,15 @@ import { mutation, query } from "../_generated/server";
 import { Doc } from "../_generated/dataModel";
 import {
   getUser,
-  getAccessRole,
+  getShopAccess,
+  isSuperAdmin,
   requireCapability,
   requireCanManageRole,
   requireShopMember,
 } from "./permissions";
 import { normalizeStaffRole } from "../lib/roles";
+import { featureKeyValidator } from "../lib/features";
+import { isPlaceholderEmail, placeholderEmail } from "../lib/logins";
 
 export const shopRoleValidator = v.union(
   v.literal("manager"),
@@ -32,6 +35,7 @@ const staffMemberValidator = v.object({
   role: shopRoleValidator,
   name: v.string(),
   isActive: v.optional(v.boolean()),
+  username: v.optional(v.string()),
 });
 
 function toStaffMember(s: Doc<"staff">) {
@@ -43,25 +47,26 @@ function toStaffMember(s: Doc<"staff">) {
     role: normalizeStaffRole(s.role, s.subrole),
     name: s.name,
     isActive: s.isActive,
+    username: s.username,
   };
 }
 
 // The caller's role in this restaurant, or null if they have no access.
 export const myRole = query({
   args: { restaurantId: v.id("restaurants") },
-  returns: v.union(v.object({ role: accessRoleValidator }), v.null()),
+  returns: v.union(v.object({ role: accessRoleValidator, features: v.array(featureKeyValidator) }), v.null()),
   handler: async (ctx, args) => {
     const user = await getUser(ctx);
     if (!user?.email) return null;
-    const role = await getAccessRole(ctx, user.email, args.restaurantId);
-    return role ? { role } : null;
+    return await getShopAccess(ctx, user.email, args.restaurantId);
   },
 });
 
 export const add = mutation({
   args: {
     restaurantId: v.id("restaurants"),
-    email: v.string(),
+    // Optional: staff who only sign in with a username get a placeholder.
+    email: v.optional(v.string()),
     name: v.string(),
     role: shopRoleValidator,
     isActive: v.optional(v.boolean()),
@@ -69,24 +74,39 @@ export const add = mutation({
   returns: v.id("staff"),
   handler: async (ctx, args) => {
     await requireCanManageRole(ctx, args.restaurantId, args.role);
+    // Sign-up lowercases emails, so store them the same way.
+    const email = args.email?.trim().toLowerCase() || null;
 
-    const existing = await ctx.db
-      .query("staff")
-      .withIndex("by_email", (q) => q.eq("email", args.email))
-      .filter((q) => q.eq(q.field("restaurantId"), args.restaurantId))
-      .first();
-
-    if (existing) {
-      throw new Error("Staff already exists in this restaurant");
+    if (email) {
+      if (isPlaceholderEmail(email)) throw new Error("Enter a real email address");
+      // Staff logins can be given a password by the shop (functions/logins.ts),
+      // so an address that already holds higher access must never become a
+      // staff row: a super admin or the owner of any shop.
+      if (isSuperAdmin(email)) throw new Error("This email cannot be added as staff");
+      const ownsShop = await ctx.db
+        .query("restaurants")
+        .withIndex("by_owner", (q) => q.eq("ownerEmail", email))
+        .first();
+      if (ownsShop) throw new Error("This email belongs to a cafe owner and cannot be added as staff");
+      const existing = await ctx.db
+        .query("staff")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .filter((q) => q.eq(q.field("restaurantId"), args.restaurantId))
+        .first();
+      if (existing) {
+        throw new Error("Staff already exists in this restaurant");
+      }
     }
 
-    return await ctx.db.insert("staff", {
-      email: args.email,
-      name: args.name,
+    const staffId = await ctx.db.insert("staff", {
+      email: email ?? "",
+      name: args.name.trim(),
       restaurantId: args.restaurantId,
       role: args.role,
       isActive: args.isActive ?? true,
     });
+    if (!email) await ctx.db.patch(staffId, { email: placeholderEmail(staffId) });
+    return staffId;
   },
 });
 

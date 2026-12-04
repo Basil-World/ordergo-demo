@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/back-button";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
@@ -14,7 +15,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Edit, Trash, Image as ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { Plus, Edit, Trash, Image as ImageIcon, Tag } from "lucide-react";
 import Image from "next/image";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -24,11 +26,32 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ImageUploadInput } from "@/components/image-upload-input";
 import { UnsplashGallery } from "./components/UnsplashGallery";
+import { useShopAccess } from "@/hooks/use-shop-role";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+function DietIndicator({ type }: { type: "veg" | "non-veg" }) {
+  const isVeg = type === "veg";
+  return (
+    <span
+      title={isVeg ? "Veg" : "Non-veg"}
+      aria-label={isVeg ? "Veg" : "Non-veg"}
+      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border bg-white ${
+        isVeg ? "border-green-600" : "border-red-600"
+      }`}
+    >
+      <span
+        className={`h-2 w-2 rounded-full ${
+          isVeg ? "bg-green-600" : "bg-red-600"
+        }`}
+      />
+    </span>
+  );
+}
 
 export default function MenuPage() {
   const params = useParams();
   const restaurantId = params.restaurantId as Id<"restaurants">;
+  const hasOffers = useShopAccess(restaurantId)?.features.includes("offers") ?? false;
 
   const { categories, items } = useQuery(api.functions.menu.getFullMenu, { restaurantId }) || { categories: [], items: [] };
 
@@ -37,7 +60,9 @@ export default function MenuPage() {
   const deleteCategory = useMutation(api.functions.menu.deleteCategory);
   const createItem = useMutation(api.functions.menu.createItem);
   const updateItem = useMutation(api.functions.menu.updateItem);
+  const setItemAvailability = useMutation(api.functions.menu.setItemAvailability);
   const deleteItem = useMutation(api.functions.menu.deleteItem);
+  const [togglingItemIds, setTogglingItemIds] = useState<Record<string, boolean>>({});
 
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
   const [isCategoryManageOpen, setIsCategoryManageOpen] = useState(false);
@@ -164,10 +189,35 @@ export default function MenuPage() {
     }
   };
 
+  const handleToggleAvailability = async (
+    itemId: Id<"menuItems">,
+    itemName: string,
+    isAvailable: boolean
+  ) => {
+    setTogglingItemIds((prev) => ({ ...prev, [itemId]: true }));
+    try {
+      await setItemAvailability({ restaurantId, itemId, isAvailable });
+      toast.success(
+        isAvailable
+          ? `${itemName} marked as available`
+          : `${itemName} marked as out of stock`
+      );
+    } catch {
+      toast.error("Failed to update item status");
+    } finally {
+      setTogglingItemIds((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
         <div className="flex items-center gap-3">
+          <BackButton href={`/manage/${restaurantId}/settings`} />
           <h1 className="text-3xl font-bold tracking-tight">Menu</h1>
           <Dialog open={isCategoryManageOpen} onOpenChange={setIsCategoryManageOpen}>
             <DialogTrigger asChild>
@@ -263,6 +313,13 @@ export default function MenuPage() {
           </Dialog>
         </div>
         <div className="grid grid-cols-2 gap-2 w-full lg:flex lg:w-auto">
+          {hasOffers && (
+            <Button variant="outline" className="w-full lg:w-auto rounded-full col-span-2 lg:col-span-1" asChild>
+              <Link href={`/manage/${restaurantId}/offers`}>
+                <Tag className="mr-2 h-4 w-4" /> Offers &amp; Combos
+              </Link>
+            </Button>
+          )}
           <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="w-full lg:w-auto rounded-full"><Plus className="mr-2 h-4 w-4" /> Add Category</Button>
@@ -309,6 +366,7 @@ export default function MenuPage() {
                     </TabsList>
                     <TabsContent value="upload" className="pt-4">
                       <ImageUploadInput
+                        restaurantId={restaurantId}
                         initialPreviewUrl={itemForm.imageUrl}
                         onUploadComplete={(storageId, url) => {
                           setItemForm(prev => ({ ...prev, imageStorageId: storageId, imageUrl: url }));
@@ -384,13 +442,13 @@ export default function MenuPage() {
                       <SelectContent>
                         <SelectItem value="veg">
                           <div className="flex items-center gap-2">
-                            <div className="h-2 w-2 rounded-full bg-green-600" />
+                            <DietIndicator type="veg" />
                             <span>Veg</span>
                           </div>
                         </SelectItem>
                         <SelectItem value="non-veg">
                           <div className="flex items-center gap-2">
-                            <div className="h-2 w-2 rounded-full bg-red-600" />
+                            <DietIndicator type="non-veg" />
                             <span>Non-Veg</span>
                           </div>
                         </SelectItem>
@@ -442,10 +500,10 @@ export default function MenuPage() {
                   <div className="flex items-center justify-between space-x-2 bg-gray-50 dark:bg-white/5 p-4 rounded-lg border border-gray-100 dark:border-white/10 h-fit">
                     <div className="space-y-0.5">
                       <Label className="text-base font-medium text-gray-900 dark:text-gray-100">
-                        {itemForm.isAvailable ? 'Available' : 'Unavailable'}
+                        {itemForm.isAvailable ? 'Available' : 'Out of stock'}
                       </Label>
                       <p className="text-xs text-muted-foreground">
-                        {itemForm.isAvailable ? 'Item is visible to customers' : 'Item is hidden from menu'}
+                        {itemForm.isAvailable ? 'Item is visible to customers' : 'Item is marked as out of stock'}
                       </p>
                     </div>
                     <Switch
@@ -489,41 +547,52 @@ export default function MenuPage() {
             </div>
           ) : (
             filteredItems.map((item) => (
-              <div key={item._id} className="bg-white/70 dark:bg-white/5 backdrop-blur-md border border-gray-100 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col h-full">
-                {item.imageUrl ? (
-                  <div className="aspect-video relative bg-gray-100 dark:bg-white/5 group shrink-0">
-                    <Image src={item.imageUrl} alt={item.name} fill className="object-cover transition-transform group-hover:scale-105" sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw" unoptimized />
-                    <span className={`absolute top-2 right-2 px-2 py-1 rounded-full text-xs font-medium ${item.isAvailable ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}`}>
-                      {item.isAvailable ? 'Available' : 'Unavailable'}
-                    </span>
-                  </div>
-                ) : null}
-                <div className="p-4 flex flex-col flex-1">
-                  <div className="flex justify-between items-start mb-2">
-                    <div className="space-y-1">
-                      {!item.imageUrl && (
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium mb-2 inline-block ${item.isAvailable ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}`}>
-                          {item.isAvailable ? 'Available' : 'Unavailable'}
-                        </span>
+              <div key={item._id} className="bg-white/70 dark:bg-white/5 backdrop-blur-md border border-gray-100 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col h-full p-4">
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-11 w-11 rounded-lg relative bg-gray-100 dark:bg-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                      {item.imageUrl ? (
+                        <Image
+                          src={item.imageUrl}
+                          alt={item.name}
+                          fill
+                          className={`object-cover ${!item.isAvailable ? 'opacity-60' : ''}`}
+                          sizes="44px"
+                          unoptimized
+                        />
+                      ) : (
+                        <ImageIcon className="h-5 w-5 text-muted-foreground/50" />
                       )}
+                    </div>
+                    <div className="flex items-center gap-2 min-w-0">
                       <h3 className="font-semibold truncate text-lg text-gray-900 dark:text-white">{item.name}</h3>
-                      <p className={`text-sm capitalize font-medium ${item.type === 'veg' ? 'text-green-600' : 'text-red-500'}`}>
-                        {item.type}
-                      </p>
-                    </div>
-                    <span className="font-bold text-lg text-orange-500">₹{item.price}</span>
-                  </div>
-                  <div className="flex justify-between items-end gap-2 mt-auto">
-                    <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-2">{item.description}</p>
-                    <div className="flex gap-1 shrink-0">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => openEditItem(item)}>
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10" onClick={() => handleDeleteItem(item._id)}>
-                        <Trash className="h-4 w-4" />
-                      </Button>
+                      <DietIndicator type={item.type} />
                     </div>
                   </div>
+                  <span className="font-bold text-lg text-orange-500 shrink-0">₹{item.price}</span>
+                </div>
+                <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-2 mb-3">{item.description}</p>
+                <div className="mt-auto pt-3 border-t border-gray-100 dark:border-white/10 flex items-center justify-between gap-2">
+                  <div className="flex gap-1 shrink-0">
+                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => openEditItem(item)}>
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10" onClick={() => handleDeleteItem(item._id)}>
+                      <Trash className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <span className={`text-xs font-medium ${item.isAvailable ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}`}>
+                      {item.isAvailable ? 'Available' : 'Out of stock'}
+                    </span>
+                    <Switch
+                      checked={item.isAvailable}
+                      disabled={Boolean(togglingItemIds[item._id])}
+                      onCheckedChange={(checked) => handleToggleAvailability(item._id, item.name, checked)}
+                      aria-label={`Toggle availability for ${item.name}`}
+                      className="data-[state=checked]:bg-green-500 cursor-pointer"
+                    />
+                  </label>
                 </div>
               </div>
             ))

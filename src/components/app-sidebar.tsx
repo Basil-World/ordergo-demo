@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import {
-  LayoutDashboard,
-  Users,
+  Home,
   ChefHat,
   LogOut,
   Settings,
+  UtensilsCrossed,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,9 +14,11 @@ import { Id } from "@/../convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { authClient } from "@/lib/auth/auth-client";
-import { useShopRole } from "@/hooks/use-shop-role";
-import { can, ROLE_LABELS } from "@/../convex/lib/roles";
-import { opsHref } from "@/lib/shop-nav";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { canInShop } from "@/../convex/lib/features";
+import { ROLE_LABELS } from "@/../convex/lib/roles";
+import { getRestaurantTheme } from "@/../convex/lib/themes";
+import { opsHref, opsPagesFor } from "@/lib/shop-nav";
 
 import {
   Sidebar,
@@ -39,7 +41,10 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
-  const role = useShopRole(restaurantId);
+  const access = useShopAccess(restaurantId);
+  const role = access?.role;
+  const features = access?.features;
+  const theme = getRestaurantTheme(restaurant?.themeColor);
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -49,16 +54,23 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
 
   const navItems = [
     {
-      label: "Dashboard",
+      label: "Home",
       href: `/manage/${restaurantId}/dashboard`,
-      icon: LayoutDashboard,
-      hidden: !can(role, "dashboard"),
+      icon: Home,
+      hidden: !features || !canInShop(role, features, "dashboard"),
     },
     {
-      label: "Operations",
-      href: opsHref(restaurantId, role),
-      icon: Users,
-      hidden: false,
+      label: "Cafe",
+      href: opsHref(restaurantId, role, features),
+      icon: ChefHat,
+      // Cafes without ordering have no order boards.
+      hidden: opsPagesFor(role, features).length === 0,
+    },
+    {
+      label: "Menu",
+      href: `/manage/${restaurantId}/menu`,
+      icon: UtensilsCrossed,
+      hidden: !features || !canInShop(role, features, "menu"),
     },
     {
       label: "Settings",
@@ -82,7 +94,10 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
                     className="size-8 rounded-lg object-cover"
                   />
                 ) : (
-                  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  <div
+                    className="flex aspect-square size-8 items-center justify-center rounded-lg text-white"
+                    style={{ backgroundColor: theme.hex }}
+                  >
                     <ChefHat className="size-4" />
                   </div>
                 )}
@@ -109,9 +124,10 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
                   tooltip={item.label}
                   className={cn(
                     isActive
-                      ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
+                      ? "text-white hover:opacity-90"
                       : "text-muted-foreground hover:text-foreground"
                   )}
+                  style={isActive ? { backgroundColor: theme.hex } : undefined}
                 >
                   <Link href={item.href}>
                     <item.icon />
@@ -129,13 +145,14 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
+            {/* Same look as the Settings page's sign-out card */}
             <SidebarMenuButton
               onClick={handleSignOut}
-              className="text-red-500 hover:text-red-600 hover:bg-red-100/10"
-              tooltip="Logout"
+              className="justify-center rounded-xl border border-red-300 bg-white font-semibold text-red-600 shadow-sm hover:border-red-500 hover:bg-red-50 hover:text-red-600 dark:border-red-500/40 dark:bg-white/5 dark:text-red-400 dark:hover:bg-red-500/10"
+              tooltip="Sign out"
             >
               <LogOut />
-              <span>Logout</span>
+              <span>Sign out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

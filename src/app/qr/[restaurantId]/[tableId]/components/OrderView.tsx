@@ -1,17 +1,24 @@
 "use client";
 
-import { ChevronLeft, Loader2, ShoppingBag, ShoppingCart, User } from "lucide-react";
-import { CartItem, MenuItem, Plate, QtyStepper } from "./shared";
+import { ChevronLeft, Loader2, ShoppingBag, ShoppingCart, Tag, User, X } from "lucide-react";
+import { CartItem, MenuItem, Plate, PublicOffer, QtyStepper } from "./shared";
 
 type Props = {
+  // Dish photos are a per-cafe option set by the super admin.
+  showImages?: boolean;
   cart: CartItem[];
   items: MenuItem[];
+  offers: PublicOffer[];
+  appliedOffer?: PublicOffer;
+  offerDiscount: number;
+  subtotal: number;
   totalAmount: number;
   format: (n: number) => string;
   customerName: string;
   onCustomerNameChange: (name: string) => void;
   onAdd: (item: CartItem) => void;
-  onRemove: (itemId: string) => void;
+  onRemove: (itemId: string, kind?: "item" | "combo") => void;
+  onSelectOffer: (offerId: string | null) => void;
   onBack: () => void;
   onPlaceOrder: () => void;
   placing: boolean;
@@ -20,17 +27,36 @@ type Props = {
 export function OrderView({
   cart,
   items,
+  offers,
+  appliedOffer,
+  offerDiscount,
+  subtotal,
   totalAmount,
   format,
   customerName,
   onCustomerNameChange,
   onAdd,
   onRemove,
+  onSelectOffer,
   onBack,
   onPlaceOrder,
   placing,
+  showImages = true,
 }: Props) {
-  const imageOf = (itemId: string) => items.find((i) => i._id === itemId)?.imageUrl;
+  const imageOf = (item: CartItem) =>
+    item.imageUrl ?? items.find((i) => i._id === item.itemId)?.imageUrl;
+
+  const discountOffers = offers.filter(
+    (o) =>
+      o.kind === "offer" &&
+      (o.discountType === "percent" || o.discountType === "fixed") &&
+      (o.discountValue ?? 0) > 0
+  );
+
+  const minNeeded =
+    appliedOffer?.minOrderAmount !== undefined && subtotal < appliedOffer.minOrderAmount
+      ? Math.round((appliedOffer.minOrderAmount - subtotal) * 100) / 100
+      : 0;
 
   return (
     <div className="flex min-h-dvh flex-col p-3">
@@ -69,8 +95,8 @@ export function OrderView({
           <>
             <ul className="mt-6 space-y-5">
               {cart.map((item) => (
-                <li key={item.itemId} className="flex items-center gap-4">
-                  <Plate src={imageOf(item.itemId)} alt={item.name} />
+                <li key={`${item.kind ?? "item"}-${item.itemId}`} className="flex items-center gap-4">
+                  {showImages && <Plate src={imageOf(item)} alt={item.name} />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{item.name}</p>
                     <p className="mt-0.5 text-sm font-semibold text-orange-500">{format(item.price)}</p>
@@ -78,7 +104,7 @@ export function OrderView({
                   <QtyStepper
                     tone="light"
                     quantity={item.quantity}
-                    onDecrease={() => onRemove(item.itemId)}
+                    onDecrease={() => onRemove(item.itemId, item.kind ?? "item")}
                     onIncrease={() => onAdd(item)}
                   />
                 </li>
@@ -95,6 +121,50 @@ export function OrderView({
                 Add More
               </button>
             </div>
+
+            {discountOffers.length > 0 && (
+              <div className="mt-5 space-y-2">
+                {appliedOffer ? (
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-3.5 py-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Tag className="h-4 w-4 shrink-0 text-orange-500" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-neutral-900">
+                          {appliedOffer.title}
+                        </p>
+                        <p className="text-[11px] text-orange-700">
+                          {minNeeded > 0
+                            ? `Add ${format(minNeeded)} more to apply this offer`
+                            : `Saving ${format(offerDiscount)}`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectOffer(null)}
+                      aria-label="Remove offer"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-orange-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {discountOffers.map((offer) => (
+                      <button
+                        key={offer._id}
+                        type="button"
+                        onClick={() => onSelectOffer(offer._id)}
+                        className="flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50/70 px-3 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-100"
+                      >
+                        <Tag className="h-3.5 w-3.5" />
+                        Apply: {offer.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="mt-auto pt-6">
               <label className="flex items-center gap-3 rounded-2xl border border-neutral-100 p-2 pl-3 shadow-sm">
@@ -118,8 +188,15 @@ export function OrderView({
       {cart.length > 0 && (
         <div className="flex items-center justify-between gap-4 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5">
           <div className="leading-tight">
-            <p className="text-2xl font-bold text-white tabular-nums">{format(totalAmount)}</p>
-            <p className="text-xs text-neutral-400">Total</p>
+            <div className="flex items-baseline gap-2">
+              <p className="text-2xl font-bold text-white tabular-nums">{format(totalAmount)}</p>
+              {offerDiscount > 0 && (
+                <p className="text-xs text-neutral-400 line-through tabular-nums">{format(subtotal)}</p>
+              )}
+            </div>
+            <p className="text-xs text-neutral-400">
+              {offerDiscount > 0 ? `Saved ${format(offerDiscount)}` : "Total"}
+            </p>
           </div>
           <button
             type="button"

@@ -1,8 +1,10 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
-import { getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
+import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
 import { accessRoleValidator } from "./staff";
+import { featureKeyValidator, featuresOf, gstEnabledFor, hasFeature, withRequirements } from "../lib/features";
+import { dashboardWidgetValidator, normalizeDashboardWidgets } from "../lib/dashboardWidgets";
 
 const restaurantFields = {
   _id: v.id("restaurants"),
@@ -18,29 +20,66 @@ const restaurantFields = {
   gstNumber: v.optional(v.string()),
   ownerEmail: v.optional(v.string()),
   ownerName: v.optional(v.string()),
+  ownerUsername: v.optional(v.string()),
+  themeColor: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
+  // Effective features (older cafes get them from their old plan).
+  features: v.optional(v.array(featureKeyValidator)),
+  dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
+  plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
+  showPromoBanners: v.optional(v.boolean()),
+  showItemImages: v.optional(v.boolean()),
+  suspended: v.optional(v.boolean()),
+  suspendedAt: v.optional(v.number()),
+  previousFeatures: v.optional(v.array(featureKeyValidator)),
+  planChangedAt: v.optional(v.number()),
 };
+
+// Effective features, and gstEnabled as it applies today: off without the
+// GST feature, although the stored setting is kept for when GST comes back.
+function withEffectiveFeatures<T extends Doc<"restaurants">>(r: T): T {
+  return { ...r, features: featuresOf(r), gstEnabled: gstEnabledFor(r) };
+}
+
+async function logoUrlOf(ctx: QueryCtx, logoStorageId: Id<"_storage"> | undefined) {
+  if (!logoStorageId) return undefined;
+  try {
+    return (await ctx.storage.getUrl(logoStorageId)) ?? undefined;
+  } catch (error) {
+    console.error("Failed to get logo URL:", error);
+    return undefined;
+  }
+}
 
 // Create a new shop under an owner (Super Admin only)
 export const create = mutation({
   args: {
     name: v.string(),
     address: v.string(),
+    phone: v.optional(v.string()),
     currency: v.string(),
     ownerEmail: v.string(),
     ownerName: v.string(),
     logoStorageId: v.optional(v.id("_storage")),
+    themeColor: v.optional(v.string()),
+    features: v.array(featureKeyValidator),
+    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
 
     return await ctx.db.insert("restaurants", {
+      features: withRequirements(args.features),
+      dashboardWidgets: args.dashboardWidgets ? normalizeDashboardWidgets(args.dashboardWidgets) : undefined,
       name: args.name,
       address: args.address,
+      phone: args.phone?.trim() || undefined,
       currency: args.currency,
-      ownerEmail: args.ownerEmail.trim(),
+      ownerEmail: args.ownerEmail.trim().toLowerCase(),
       ownerName: args.ownerName.trim(),
       logoStorageId: args.logoStorageId,
+      themeColor: args.themeColor,
     });
   },
 });
@@ -85,35 +124,112 @@ export const list = query({
             console.error("Failed to get logo URL for restaurant:", r._id, error);
           }
         }
-        const myRole = (await getAccessRole(ctx, user.email, r._id))!;
-        return { ...r, logoUrl, myRole };
+        // Suspended shops stay in the list (marked suspended) so owners and
+        // staff see why they cannot open them; every other function refuses.
+        const myRole = await getAccessRole(ctx, user.email, r._id, true);
+        return myRole ? { ...withEffectiveFeatures(r), logoUrl, myRole } : null;
       })
-    );
+    ).then((rows) => rows.filter((row) => row !== null));
   },
 });
 
-// Get single restaurant details (public: used by the QR menu too)
+// Full shop details, for people who work there. Returns null for anyone
+// else so owner email, GST number and settings stay private.
 export const get = query({
   args: { id: v.id("restaurants") },
   returns: v.union(v.object(restaurantFields), v.null()),
   handler: async (ctx, args) => {
+    const access = await getAccess(ctx, args.id);
+    if (!access) return null;
     const r = await ctx.db.get(args.id);
     if (!r) return null;
+    return { ...withEffectiveFeatures(r), logoUrl: await logoUrlOf(ctx, r.logoStorageId) };
+  },
+});
 
-    let logoUrl: string | undefined;
-    if (r.logoStorageId) {
-      try {
-        logoUrl = (await ctx.storage.getUrl(r.logoStorageId)) ?? undefined;
-      } catch (error) {
-        console.error("Failed to get logo URL:", error);
-        logoUrl = undefined;
-      }
+// What customers on the QR menu may see: no owner, GST or settings fields.
+export const getPublic = query({
+  args: { id: v.id("restaurants") },
+  returns: v.union(
+    v.object({
+      _id: v.id("restaurants"),
+      name: v.string(),
+      address: v.string(),
+      phone: v.optional(v.string()),
+      currency: v.string(),
+      logoUrl: v.optional(v.string()),
+      themeColor: v.optional(v.string()),
+      // false without QR ordering: the QR menu is view-only.
+      canOrder: v.boolean(),
+      showPromoBanners: v.boolean(),
+      showItemImages: v.boolean(),
+      // The cafe is switched off: the QR page shows only a notice.
+      suspended: v.boolean(),
+    }),
+    v.null()
+  ),
+  handler: async (ctx, args) => {
+    const r = await ctx.db.get(args.id);
+    if (!r) return null;
+    if (r.suspended) {
+      // Only the name, for the "not available" notice.
+      return {
+        _id: r._id,
+        name: r.name,
+        address: "",
+        currency: r.currency,
+        canOrder: false,
+        showPromoBanners: false,
+        showItemImages: false,
+        suspended: true,
+      };
     }
-
     return {
-      ...r,
-      logoUrl,
+      suspended: false,
+      _id: r._id,
+      name: r.name,
+      address: r.address,
+      phone: r.phone,
+      currency: r.currency,
+      logoUrl: await logoUrlOf(ctx, r.logoStorageId),
+      themeColor: r.themeColor,
+      canOrder: hasFeature(featuresOf(r), "orders"),
+      showPromoBanners: hasFeature(featuresOf(r), "promoBanners"),
+      showItemImages: hasFeature(featuresOf(r), "foodPhotos"),
     };
+  },
+});
+
+// Switch a cafe off or back on (Super Admin only). While suspended, owners
+// and staff cannot use OrderGo for it and the QR menu takes no orders;
+// nothing is deleted.
+export const setSuspended = mutation({
+  args: { id: v.id("restaurants"), suspended: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const r = await ctx.db.get(args.id);
+    if (!r) throw new Error("Restaurant not found");
+    await ctx.db.patch(args.id, {
+      suspended: args.suspended || undefined,
+      suspendedAt: args.suspended ? Date.now() : undefined,
+    });
+    return null;
+  },
+});
+
+// Tells a member of a suspended cafe why they cannot open it. Null when the
+// cafe is not suspended or the caller never worked there.
+export const suspensionNotice = query({
+  args: { id: v.id("restaurants") },
+  returns: v.union(v.object({ name: v.string() }), v.null()),
+  handler: async (ctx, args) => {
+    const user = await getUser(ctx);
+    if (!user?.email) return null;
+    const r = await ctx.db.get(args.id);
+    if (!r?.suspended) return null;
+    const role = await getAccessRole(ctx, user.email, args.id, true);
+    return role ? { name: r.name } : null;
   },
 });
 
@@ -131,6 +247,9 @@ export const update = mutation({
     gstNumber: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
+    themeColor: v.optional(v.string()),
+    features: v.optional(v.array(featureKeyValidator)),
+    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -147,8 +266,19 @@ export const update = mutation({
     if (updates.gstEnabled !== undefined) updateData.gstEnabled = updates.gstEnabled;
     if (updates.gstPercentage !== undefined) updateData.gstPercentage = updates.gstPercentage;
     if (updates.gstNumber !== undefined) updateData.gstNumber = updates.gstNumber;
-    if (updates.ownerEmail !== undefined) updateData.ownerEmail = updates.ownerEmail.trim();
+    if (updates.ownerEmail !== undefined) {
+      const ownerEmail = updates.ownerEmail.trim().toLowerCase();
+      // The owner's username belongs to the old owner's account.
+      const current = await ctx.db.get(id);
+      if (current && current.ownerEmail !== ownerEmail) updateData.ownerUsername = undefined;
+      updateData.ownerEmail = ownerEmail;
+    }
     if (updates.ownerName !== undefined) updateData.ownerName = updates.ownerName.trim();
+    if (updates.themeColor !== undefined) updateData.themeColor = updates.themeColor;
+    if (updates.features !== undefined) updateData.features = withRequirements(updates.features);
+    if (updates.dashboardWidgets !== undefined) {
+      updateData.dashboardWidgets = normalizeDashboardWidgets(updates.dashboardWidgets);
+    }
 
     await ctx.db.patch(id, updateData);
     return id;
@@ -168,10 +298,13 @@ export const updateSettings = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireCapability(ctx, args.restaurantId, "settings");
+    const { features } = await requireCapability(ctx, args.restaurantId, "settings");
 
-    const { restaurantId, ...updates } = args;
-    await ctx.db.patch(restaurantId, updates);
+    const { restaurantId, gstEnabled, gstPercentage, gstNumber, ...updates } = args;
+    // GST settings belong to the GST feature; without it they are left as
+    // stored so nothing is lost if the cafe moves back.
+    const gstUpdates = hasFeature(features, "gst") ? { gstEnabled, gstPercentage, gstNumber } : {};
+    await ctx.db.patch(restaurantId, { ...updates, ...gstUpdates });
     return null;
   },
 });

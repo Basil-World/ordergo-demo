@@ -1,8 +1,7 @@
 import { v } from "convex/values";
-import { mutation } from "../../_generated/server";
-import { requireSuperAdmin } from "../permissions";
+import { internalMutation } from "../../_generated/server";
 
-export const removeAllMenuItemImages = mutation({
+export const removeAllMenuItemImages = internalMutation({
   args: {},
   returns: v.object({
     itemsUpdated: v.number(),

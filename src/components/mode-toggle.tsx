@@ -8,7 +8,12 @@ import { useModeAnimation, ThemeAnimationType } from "react-theme-switch-animati
 
 export function ModeToggle() {
   const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
+  // False during server rendering and hydration, true after.
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const { ref, toggleSwitchTheme } = useModeAnimation({
     animationType: ThemeAnimationType.CIRCLE,
@@ -17,10 +22,6 @@ export function ModeToggle() {
     isDarkMode: resolvedTheme === "dark",
     onDarkModeChange: (isDark) => setTheme(isDark ? "dark" : "light"),
   });
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted) {
     return (

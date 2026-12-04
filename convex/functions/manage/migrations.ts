@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../../_generated/server";
 import { normalizeStaffRole } from "../../lib/roles";
+import { featuresOf } from "../../lib/features";
 
 // One-time migration to the owner/manager role hierarchy:
 //   admin              -> manager
@@ -25,5 +26,26 @@ export const migrateStaffRoles = internalMutation({
       updated++;
     }
     return { updated, total: staff.length };
+  },
+});
+
+// Run with: npx convex run functions/manage/migrations:migrateToFeatures
+// Saves each cafe's features from its old plan and banner/photo options
+// (see featuresOf). Cafes that already have features are left alone.
+export const migrateToFeatures = internalMutation({
+  args: {},
+  returns: v.object({ migrated: v.number(), alreadyDone: v.number() }),
+  handler: async (ctx) => {
+    let migrated = 0;
+    let alreadyDone = 0;
+    for (const restaurant of await ctx.db.query("restaurants").collect()) {
+      if (restaurant.features) {
+        alreadyDone++;
+        continue;
+      }
+      await ctx.db.patch(restaurant._id, { features: featuresOf(restaurant) });
+      migrated++;
+    }
+    return { migrated, alreadyDone };
   },
 });

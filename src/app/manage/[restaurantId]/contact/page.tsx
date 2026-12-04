@@ -1,51 +1,47 @@
 "use client";
 
-import { Phone, User } from "lucide-react";
+import { useQuery } from "convex/react";
+import { useParams } from "next/navigation";
+import { Loader2, Mail, MapPin, Phone, Store, User } from "lucide-react";
+import { api } from "@/../convex/_generated/api";
+import { Id } from "@/../convex/_generated/dataModel";
+import { ContactPage, type ContactDetail } from "@/components/contact-card";
 
-export default function ContactPage() {
-  return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-tight">Contact</h1>
+// Contact: the café owner, from the shop's own record.
+export default function OwnerContactPage() {
+    const params = useParams();
+    const restaurantId = params.restaurantId as Id<"restaurants">;
+    const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
 
-      <div className="bg-white/70 dark:bg-white/5 backdrop-blur-md border border-gray-100 dark:border-white/10 rounded-2xl p-6 shadow-sm">
-        <div className="flex items-center gap-4 mb-8">
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center shadow-lg">
-            <span className="text-white font-bold text-xl">B</span>
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-orange-600 dark:text-orange-400">be.tech</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Software Development</p>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-white/10 flex items-center justify-center">
-              <User className="h-5 w-5 text-orange-500" />
+    if (restaurant === undefined) {
+        return (
+            <div className="flex h-[50vh] items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-            <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Developer</p>
-              <p className="font-medium text-gray-900 dark:text-white">Muhammed Basil</p>
-            </div>
-          </div>
+        );
+    }
 
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-white/10 flex items-center justify-center">
-              <Phone className="h-5 w-5 text-orange-500" />
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Phone</p>
-              <p className="font-medium text-gray-900 dark:text-white">8129149078</p>
-            </div>
-          </div>
-        </div>
-      </div>
+    const details: ContactDetail[] = [
+        { icon: User, label: "Owner", value: restaurant?.ownerName || "Not set" },
+        ...(restaurant?.phone
+            ? [{ icon: Phone, label: "Café phone", value: restaurant.phone, href: `tel:${restaurant.phone.replace(/[^\d+]/g, "")}` }]
+            : []),
+        ...(restaurant?.ownerEmail
+            ? [{ icon: Mail, label: "Email", value: restaurant.ownerEmail, href: `mailto:${restaurant.ownerEmail}` }]
+            : []),
+        ...(restaurant?.address ? [{ icon: MapPin, label: "Address", value: restaurant.address }] : []),
+    ];
 
-      <div className="text-center text-xs text-gray-400 dark:text-gray-500 pt-6">
-        © 2025 be.tech
-      </div>
-    </div>
-  );
+    return (
+        <ContactPage
+            backHref={`/manage/${restaurantId}/settings`}
+            title="Contact"
+            subtitle="Questions about shifts, menu or the café? Reach the owner."
+            name={restaurant?.name ?? "Café"}
+            tagline="Café owner contact"
+            icon={Store}
+            tile="bg-emerald-600"
+            details={details}
+        />
+    );
 }
-
-
