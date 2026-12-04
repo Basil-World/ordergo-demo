@@ -5,6 +5,7 @@ import { DataModel } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
+import { username } from "better-auth/plugins";
 import authConfig from "./auth.config";
 import { isInvitedEmail } from "./functions/permissions";
 import { sendEmail } from "./lib/email";
@@ -134,6 +135,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
             max: 100,
             customRules: {
                 "/sign-in/email": { window: 60, max: 10 },
+                "/sign-in/username": { window: 60, max: 10 },
                 "/sign-up/email": { window: 60, max: 5 },
                 "/request-password-reset": { window: 60, max: 3 },
                 "/send-verification-email": { window: 60, max: 3 },
@@ -141,6 +143,9 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         },
         plugins: [
             convex({ authConfig }),
+            // Sign in with a username + password that an owner or manager set
+            // up on the Staff page (functions/logins.ts). Usernames are lowercased.
+            username({ minUsernameLength: 3, maxUsernameLength: 30 }),
         ],
     });
 };

@@ -5,6 +5,8 @@ import { requireCapability } from "./permissions";
 import { tableValidator } from "./tables";
 import { addDays, restaurantTimeZone, startOfDay } from "../lib/time";
 import { featureKeyValidator, featuresOf, gstEnabledFor } from "../lib/features";
+import { dashboardWidgetValidator } from "../lib/dashboardWidgets";
+import { billableOrders, boardOrders } from "../lib/orderQueries";
 
 type OrderItem = {
     itemId: string;
@@ -434,9 +436,11 @@ const restaurantValidator = v.object({
     gstNumber: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
+    ownerUsername: v.optional(v.string()),
     themeColor: v.optional(v.string()),
     timeZone: v.optional(v.string()),
     features: v.optional(v.array(featureKeyValidator)),
+    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
     plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
     showPromoBanners: v.optional(v.boolean()),
     showItemImages: v.optional(v.boolean()),
@@ -453,10 +457,7 @@ export const getOrdersPageData = query({
         await requireCapability(ctx, args.restaurantId, "orders", "kitchen", "billing");
         // Parallel fetch all data
         const [orders, restaurant, tables] = await Promise.all([
-            ctx.db.query("orders")
-                .withIndex("by_restaurant", q => q.eq("restaurantId", args.restaurantId))
-                .order("asc")
-                .collect(),
+            boardOrders(ctx, args.restaurantId),
             ctx.db.get(args.restaurantId),
             ctx.db.query("tables")
                 .withIndex("by_restaurant", q => q.eq("restaurantId", args.restaurantId))
@@ -513,22 +514,13 @@ export const getBillingPageData = query({
         ]);
 
         // Fetch orders with optional date range
-        let orders = await ctx.db
-            .query("orders")
-            .withIndex("by_restaurant", q => q.eq("restaurantId", args.restaurantId))
-            .order("asc")
-            .collect();
-
-        // Filter to completed statuses (paid or completed)
-        orders = orders.filter(o => o.status === "paid" || o.status === "completed");
-
-        // Filter by date range
-        if (args.startDate !== undefined) {
-            orders = orders.filter(o => o.createdAt >= args.startDate!);
-        }
-        if (args.endDate !== undefined) {
-            orders = orders.filter(o => o.createdAt <= args.endDate!);
-        }
+        // endDate is inclusive here; the helper's upper bound is exclusive.
+        let orders = await billableOrders(
+            ctx,
+            args.restaurantId,
+            args.startDate,
+            args.endDate === undefined ? undefined : args.endDate + 1
+        );
 
         // Filter by table
         if (args.tableId !== undefined) {

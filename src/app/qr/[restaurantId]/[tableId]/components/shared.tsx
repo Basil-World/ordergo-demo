@@ -92,7 +92,7 @@ export function Plate({ src, alt, size = "md" }: { src?: string; alt: string; si
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} className="h-full w-full rounded-full object-cover" />
+        <img src={src} alt={alt} loading="lazy" decoding="async" className="h-full w-full rounded-full object-cover" />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-full bg-neutral-700">
           <UtensilsCrossed className="h-6 w-6 text-neutral-400" />

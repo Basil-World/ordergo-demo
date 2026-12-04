@@ -4,6 +4,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
 import { accessRoleValidator } from "./staff";
 import { featureKeyValidator, featuresOf, gstEnabledFor, hasFeature, withRequirements } from "../lib/features";
+import { dashboardWidgetValidator, normalizeDashboardWidgets } from "../lib/dashboardWidgets";
 
 const restaurantFields = {
   _id: v.id("restaurants"),
@@ -19,10 +20,12 @@ const restaurantFields = {
   gstNumber: v.optional(v.string()),
   ownerEmail: v.optional(v.string()),
   ownerName: v.optional(v.string()),
+  ownerUsername: v.optional(v.string()),
   themeColor: v.optional(v.string()),
   timeZone: v.optional(v.string()),
   // Effective features (older cafes get them from their old plan).
   features: v.optional(v.array(featureKeyValidator)),
+  dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
   plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
   showPromoBanners: v.optional(v.boolean()),
   showItemImages: v.optional(v.boolean()),
@@ -56,6 +59,7 @@ export const create = mutation({
     logoStorageId: v.optional(v.id("_storage")),
     themeColor: v.optional(v.string()),
     features: v.array(featureKeyValidator),
+    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -63,6 +67,7 @@ export const create = mutation({
 
     return await ctx.db.insert("restaurants", {
       features: withRequirements(args.features),
+      dashboardWidgets: args.dashboardWidgets ? normalizeDashboardWidgets(args.dashboardWidgets) : undefined,
       name: args.name,
       address: args.address,
       phone: args.phone?.trim() || undefined,
@@ -189,6 +194,7 @@ export const update = mutation({
     ownerName: v.optional(v.string()),
     themeColor: v.optional(v.string()),
     features: v.optional(v.array(featureKeyValidator)),
+    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
   },
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
@@ -205,10 +211,19 @@ export const update = mutation({
     if (updates.gstEnabled !== undefined) updateData.gstEnabled = updates.gstEnabled;
     if (updates.gstPercentage !== undefined) updateData.gstPercentage = updates.gstPercentage;
     if (updates.gstNumber !== undefined) updateData.gstNumber = updates.gstNumber;
-    if (updates.ownerEmail !== undefined) updateData.ownerEmail = updates.ownerEmail.trim().toLowerCase();
+    if (updates.ownerEmail !== undefined) {
+      const ownerEmail = updates.ownerEmail.trim().toLowerCase();
+      // The owner's username belongs to the old owner's account.
+      const current = await ctx.db.get(id);
+      if (current && current.ownerEmail !== ownerEmail) updateData.ownerUsername = undefined;
+      updateData.ownerEmail = ownerEmail;
+    }
     if (updates.ownerName !== undefined) updateData.ownerName = updates.ownerName.trim();
     if (updates.themeColor !== undefined) updateData.themeColor = updates.themeColor;
     if (updates.features !== undefined) updateData.features = withRequirements(updates.features);
+    if (updates.dashboardWidgets !== undefined) {
+      updateData.dashboardWidgets = normalizeDashboardWidgets(updates.dashboardWidgets);
+    }
 
     await ctx.db.patch(id, updateData);
     return id;

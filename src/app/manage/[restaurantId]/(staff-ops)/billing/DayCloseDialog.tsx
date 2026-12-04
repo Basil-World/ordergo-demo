@@ -16,7 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { printReceipt } from "@/lib/print-receipt";
+import { escapeHtml, printReceipt } from "@/lib/print-receipt";
 import { PAYMENT_BUTTONS } from "./PaymentDialog";
 
 const METHOD_BAR: Record<PaymentMethod, string> = {
@@ -67,7 +67,7 @@ export function DayCloseDialog({
       title: "Day close",
       content: `
         <div style="text-align:center;border-bottom:2px dashed #000;padding-bottom:8px;margin-bottom:8px">
-          <div style="font-size:14px;font-weight:bold">${restaurantName}</div>
+          <div style="font-size:14px;font-weight:bold">${escapeHtml(restaurantName)}</div>
           <div>DAY CLOSE · ${format(new Date(), "dd/MM/yyyy hh:mm a")}</div>
         </div>
         ${PAYMENT_BUTTONS.map(({ method }) =>

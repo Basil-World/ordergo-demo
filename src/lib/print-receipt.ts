@@ -2,6 +2,21 @@
 * Utility for printing receipts in thermal printer format
 */
 
+/**
+ * Escapes text for an HTML string. Receipts are written as HTML into a popup
+ * that shares this app's origin, so every value that comes from people
+ * (customer names, item names, shop details, expense titles) must go through
+ * this, or a customer could run script in the cashier's session.
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 interface PrintReceiptOptions {
   content: string;
   title?: string;
@@ -50,7 +65,7 @@ export function printReceipt({ content, title = "Receipt" }: PrintReceiptOptions
     <!DOCTYPE html>
     <html>
       <head>
-        <title>${title}</title>
+        <title>${escapeHtml(title)}</title>
         ${styles}
       </head>
       <body>
@@ -156,17 +171,17 @@ export function generateReceiptHTML(
   const itemsHTML = items.map(item => `
     <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
       <span style="width: 25px;">${item.quantity}</span>
-      <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 5px;">${item.name}</span>
+      <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 5px;">${escapeHtml(item.name)}</span>
       <span style="text-align: right; min-width: 60px;">${currencySymbol}${(item.price * item.quantity).toFixed(2)}</span>
     </div>
   `).join("");
 
   return `
     <div style="text-align: center; border-bottom: 2px dashed #000; padding-bottom: 10px; margin-bottom: 10px;">
-      <div style="font-size: 14px; font-weight: bold; text-transform: uppercase;">${restaurant.name}</div>
-      <div style="margin-top: 5px; font-size: 10px;">${restaurant.address}</div>
-      ${restaurant.phone ? `<div style="font-size: 10px;">Phone: ${restaurant.phone}</div>` : ""}
-      ${restaurant.gstEnabled && restaurant.gstNumber ? `<div style="margin-top: 2px; font-size: 10px;">GST: ${restaurant.gstNumber}</div>` : ""}
+      <div style="font-size: 14px; font-weight: bold; text-transform: uppercase;">${escapeHtml(restaurant.name)}</div>
+      <div style="margin-top: 5px; font-size: 10px;">${escapeHtml(restaurant.address)}</div>
+      ${restaurant.phone ? `<div style="font-size: 10px;">Phone: ${escapeHtml(restaurant.phone)}</div>` : ""}
+      ${restaurant.gstEnabled && restaurant.gstNumber ? `<div style="margin-top: 2px; font-size: 10px;">GST: ${escapeHtml(restaurant.gstNumber)}</div>` : ""}
     </div>
 
     <div style="border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; font-size: 11px;">
@@ -178,7 +193,7 @@ export function generateReceiptHTML(
         <span>${formatDate(orderDate)}</span>
         <span>${formatTime(orderDate)}</span>
       </div>
-      ${order.customerName ? `<div style="margin-top: 5px;">Customer: ${order.customerName}</div>` : ""}
+      ${order.customerName ? `<div style="margin-top: 5px;">Customer: ${escapeHtml(order.customerName)}</div>` : ""}
     </div>
 
     <div style="border-bottom: 1px solid #000; padding-bottom: 5px; margin-bottom: 5px; font-weight: bold; font-size: 11px;">

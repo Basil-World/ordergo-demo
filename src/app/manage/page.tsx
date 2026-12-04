@@ -1,6 +1,8 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useAction } from "convex/react";
+import { convexErrorText } from "@/lib/convex-error";
+import { MIN_PASSWORD_LENGTH, USERNAME_HINT, normalizeUsername, passwordProblem, usernameProblem } from "@/../convex/lib/logins";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -36,18 +38,20 @@ import { useState } from "react";
 import Link from "next/link";
 import { Plus, Store, Trash, Pencil } from "lucide-react";
 import Image from "next/image";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { handleError, handleSuccess } from "@/lib/error-handler";
 import { ModeToggle } from "@/components/mode-toggle";
-import UserCard from "@/components/UserCard";
+import { ProfileMenu } from "@/components/profile-menu";
 import { isSuperAdminEmail } from "../../../super-admin";
 
 import { ImageUploadInput } from "@/components/image-upload-input";
 import { ROLE_LABELS } from "@/../convex/lib/roles";
 import { FEATURE_KEYS, featuresOf } from "@/../convex/lib/features";
+import { DASHBOARD_WIDGET_KEYS, chosenDashboardWidgets } from "@/../convex/lib/dashboardWidgets";
+import { DashboardWidgetChecklist } from "@/components/admin/dashboard-widget-checklist";
 import { FeatureChecklist, FeatureSummary, PricingDialog } from "@/components/admin/feature-checklist";
 import {
     DEFAULT_RESTAURANT_THEME,
@@ -65,6 +69,10 @@ const editRestaurantSchema = z.object({
     logoStorageId: z.custom<Id<"_storage">>().optional(),
     themeColor: z.string().optional(),
     features: z.array(z.enum(FEATURE_KEYS)),
+    dashboardWidgets: z.array(z.enum(DASHBOARD_WIDGET_KEYS)),
+    // Owner's username login; blank password keeps the current one.
+    ownerUsername: z.string().trim(),
+    ownerPassword: z.string(),
 });
 
 export default function AdminDashboard() {
@@ -74,15 +82,21 @@ export default function AdminDashboard() {
 
     return (
         <>
-            <div className="container mx-auto py-10 px-6">
-                <div className="flex justify-between items-start mb-8">
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-                        <p className="text-muted-foreground">
-                            Manage your restaurants and settings.
-                        </p>
+            <div className="container mx-auto py-10 px-4 sm:px-6">
+                <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex w-full items-start justify-between gap-3 sm:w-auto">
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+                            <p className="text-muted-foreground">
+                                Manage your restaurants and settings.
+                            </p>
+                        </div>
+                        {/* On phones the profile sits beside the title; wider screens show it with the buttons. */}
+                        <div className="sm:hidden">
+                            <ProfileMenu roleLabel={isSuperAdminUser ? ROLE_LABELS.super_admin : null} />
+                        </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                         <ModeToggle />
                         {isSuperAdminUser && <PricingDialog />}
                         {isSuperAdminUser && (
@@ -92,6 +106,9 @@ export default function AdminDashboard() {
                                 </Link>
                             </Button>
                         )}
+                        <div className="hidden sm:block">
+                            <ProfileMenu roleLabel={isSuperAdminUser ? ROLE_LABELS.super_admin : null} />
+                        </div>
                     </div>
                 </div>
 
@@ -115,12 +132,6 @@ export default function AdminDashboard() {
                     )}
                 </div>
             </div>
-
-            {currentUser && (
-                <div className="fixed bottom-6 right-6 z-50">
-                    <UserCard showSuperAdmin={isSuperAdminUser} />
-                </div>
-            )}
         </>
     );
 }
@@ -129,6 +140,7 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const updateRestaurant = useMutation(api.functions.restaurants.update);
+    const setOwnerLogin = useAction(api.functions.logins.setOwnerLogin);
     const deleteRestaurant = useMutation(api.functions.restaurants.remove);
 
     const editForm = useForm<z.infer<typeof editRestaurantSchema>>({
@@ -142,10 +154,28 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             logoStorageId: restaurant.logoStorageId,
             themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
             features: featuresOf(restaurant),
+            dashboardWidgets: chosenDashboardWidgets(restaurant),
+            ownerUsername: restaurant.ownerUsername ?? "",
+            ownerPassword: "",
         },
     });
+    const editFeatures = useWatch({ control: editForm.control, name: "features" });
 
     const handleEdit = async (values: z.infer<typeof editRestaurantSchema>) => {
+        // A new owner email means a different account, so it needs its own login.
+        const sameOwner = values.ownerEmail.trim().toLowerCase() === (restaurant.ownerEmail ?? "");
+        const hadLogin = sameOwner && !!restaurant.ownerUsername;
+        const usernameChanged = normalizeUsername(values.ownerUsername) !== (hadLogin ? restaurant.ownerUsername : "");
+        const loginChange = values.ownerUsername !== "" && (usernameChanged || values.ownerPassword !== "");
+        if (loginChange) {
+            if (!values.ownerEmail) return editForm.setError("ownerEmail", { message: "Add the owner's email first." });
+            const u = usernameProblem(values.ownerUsername);
+            if (u) return editForm.setError("ownerUsername", { message: u });
+            if (values.ownerPassword !== "" || !hadLogin) {
+                const p = passwordProblem(values.ownerPassword);
+                if (p) return editForm.setError("ownerPassword", { message: p });
+            }
+        }
         try {
             await updateRestaurant({
                 id: restaurant._id,
@@ -157,11 +187,19 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 logoStorageId: values.logoStorageId,
                 themeColor: values.themeColor || DEFAULT_RESTAURANT_THEME,
                 features: values.features,
+                dashboardWidgets: values.dashboardWidgets,
             });
+            if (loginChange) {
+                await setOwnerLogin({
+                    restaurantId: restaurant._id,
+                    username: values.ownerUsername,
+                    password: values.ownerPassword || undefined,
+                });
+            }
             handleSuccess("Restaurant updated successfully");
             setIsEditOpen(false);
         } catch (error) {
-            handleError(error, "Failed to update restaurant");
+            handleError(new Error(convexErrorText(error, "Failed to update restaurant")), "Failed to update restaurant");
         }
     };
 
@@ -201,6 +239,9 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                         logoStorageId: restaurant.logoStorageId,
                                         themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
                                         features: featuresOf(restaurant),
+                                        dashboardWidgets: chosenDashboardWidgets(restaurant),
+                                        ownerUsername: restaurant.ownerUsername ?? "",
+                                        ownerPassword: "",
                                     });
                                 }}
                                 className="h-8 w-8 bg-background/80 backdrop-blur-sm"
@@ -301,6 +342,40 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                             )}
                                         />
                                     </div>
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <FormField
+                                            control={editForm.control}
+                                            name="ownerUsername"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Owner Username</FormLabel>
+                                                    <FormControl>
+                                                        <Input placeholder="Not set" autoComplete="off" autoCapitalize="none" {...field} />
+                                                    </FormControl>
+                                                    <FormDescription>{USERNAME_HINT}</FormDescription>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={editForm.control}
+                                            name="ownerPassword"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>{restaurant.ownerUsername ? "New Owner Password" : "Owner Password"}</FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="password"
+                                                            autoComplete="new-password"
+                                                            placeholder={restaurant.ownerUsername ? "Leave blank to keep" : `At least ${MIN_PASSWORD_LENGTH} characters`}
+                                                            {...field}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
                                     <FormField
                                         control={editForm.control}
                                         name="themeColor"
@@ -333,6 +408,25 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                                             </FormItem>
                                         )}
                                     />
+                                    {editFeatures.includes("dashboard") && (
+                                        <FormField
+                                            control={editForm.control}
+                                            name="dashboardWidgets"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Owner dashboard</FormLabel>
+                                                    <FormControl>
+                                                        <DashboardWidgetChecklist
+                                                            value={field.value}
+                                                            onChange={field.onChange}
+                                                            features={editFeatures}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    )}
                                     <DialogFooter>
                                         <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
                                             Cancel

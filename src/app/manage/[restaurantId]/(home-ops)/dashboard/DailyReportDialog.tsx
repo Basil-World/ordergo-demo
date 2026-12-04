@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { format } from "date-fns";
-import { jsPDF } from "jspdf";
 import {
   Banknote,
   CreditCard,
@@ -29,7 +28,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { printReceipt } from "@/lib/print-receipt";
+import { escapeHtml, printReceipt } from "@/lib/print-receipt";
 
 export type PaymentBucket = { count: number; amount: number };
 
@@ -148,7 +147,9 @@ export function DailyReportDialog({
     }
   };
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
+    // Loaded on click: jsPDF is large and most visits never download a report.
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({ unit: "mm", format: "a4" });
     let y = 18;
     const left = 16;
@@ -240,7 +241,7 @@ export function DailyReportDialog({
       title: "Daily Revenue & Expenses Report",
       content: `
         <div style="text-align:center;border-bottom:2px dashed #000;padding-bottom:8px;margin-bottom:8px">
-          <div style="font-size:14px;font-weight:bold">${restaurantName}</div>
+          <div style="font-size:14px;font-weight:bold">${escapeHtml(restaurantName)}</div>
           <div>DAILY REPORT · ${format(new Date(), "dd/MM/yyyy hh:mm a")}</div>
         </div>
         <div style="font-weight:bold;margin-bottom:2px">REVENUE</div>
@@ -256,7 +257,7 @@ export function DailyReportDialog({
           ${
             expenses.items.length === 0
               ? `<div>No expenses recorded</div>`
-              : expenses.items.map((e) => row(e.title, formatMoney(e.amount))).join("")
+              : expenses.items.map((e) => row(escapeHtml(e.title), formatMoney(e.amount))).join("")
           }
           ${row("TOTAL EXPENSES", formatMoney(expenses.total), true)}
         </div>

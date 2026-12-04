@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireCapability } from "./permissions";
+import { requireCategoryInShop, requireItemInShop } from "../lib/ownership";
 
 // Categories
 export const createCategory = mutation({
@@ -48,6 +49,7 @@ export const updateCategory = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
+    await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
     await ctx.db.patch(args.categoryId, { name: args.name });
   },
 });
@@ -60,6 +62,7 @@ export const deleteCategory = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
+    await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
 
     // Delete all items in this category first
     const items = await ctx.db
@@ -95,6 +98,7 @@ export const createItem = mutation({
   returns: v.id("menuItems"),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
+    await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
     return await ctx.db.insert("menuItems", {
       restaurantId: args.restaurantId,
       categoryId: args.categoryId,
@@ -128,8 +132,7 @@ export const updateItem = mutation({
 
     const { itemId, restaurantId, ...updates } = args;
 
-    const existingItem = await ctx.db.get(itemId);
-    if (!existingItem) throw new Error("Item not found");
+    const existingItem = await requireItemInShop(ctx, restaurantId, itemId);
 
     if (existingItem.imageStorageId && updates.imageStorageId === undefined) {
       await ctx.storage.delete(existingItem.imageStorageId);
@@ -167,8 +170,8 @@ export const deleteItem = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
-    const item = await ctx.db.get(args.itemId);
-    if (item?.imageStorageId) {
+    const item = await requireItemInShop(ctx, args.restaurantId, args.itemId);
+    if (item.imageStorageId) {
       await ctx.storage.delete(item.imageStorageId);
     }
     await ctx.db.delete(args.itemId);

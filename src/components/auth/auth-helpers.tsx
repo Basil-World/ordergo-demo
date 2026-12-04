@@ -4,6 +4,12 @@ export function authErrorMessage(error: { status?: number; code?: string; messag
     switch (error.code) {
         case "INVALID_EMAIL_OR_PASSWORD":
             return "That email and password do not match.";
+        case "INVALID_USERNAME_OR_PASSWORD":
+            return "That username and password do not match.";
+        case "USERNAME_TOO_SHORT":
+        case "USERNAME_TOO_LONG":
+        case "INVALID_USERNAME":
+            return "That username and password do not match.";
         case "USER_ALREADY_EXISTS":
         case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
             return "An account with this email already exists. Sign in instead, or reset your password.";

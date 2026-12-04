@@ -16,7 +16,6 @@ import {
     Sun,
     Tag,
     Users,
-    UtensilsCrossed,
     type LucideIcon,
 } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
@@ -59,12 +58,6 @@ export default function SettingsPage() {
     const user = session?.user;
 
     const allManageLinks: SettingsLink[] = [
-        {
-            title: "Menu",
-            icon: UtensilsCrossed,
-            href: `/manage/${restaurantId}/menu`,
-            capability: "menu",
-        },
         {
             title: "Offers & Combos",
             icon: Tag,

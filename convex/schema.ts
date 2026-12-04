@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { orderPaymentFields } from "./lib/payments";
 import { featureKeyValidator } from "./lib/features";
+import { dashboardWidgetValidator } from "./lib/dashboardWidgets";
 
 export default defineSchema({
   restaurants: defineTable({
@@ -15,12 +16,17 @@ export default defineSchema({
     gstNumber: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
     ownerName: v.optional(v.string()),
+    // Owner's sign-in username, set by a super admin (functions/logins.ts).
+    ownerUsername: v.optional(v.string()),
     themeColor: v.optional(v.string()),
     // IANA zone used for "today" (order numbers, daily totals). Defaults to
     // DEFAULT_TIME_ZONE in convex/lib/time.ts when unset.
     timeZone: v.optional(v.string()),
     // Features the super admin switched on for this cafe (convex/lib/features.ts).
     features: v.optional(v.array(featureKeyValidator)),
+    // Cards on the owner's Home dashboard (convex/lib/dashboardWidgets.ts).
+    // Unset = DEFAULT_DASHBOARD_WIDGETS.
+    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
     // Older settings, replaced by `features`. Read only for cafes whose
     // features have not been saved yet (see featuresOf); never written.
     plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
@@ -55,6 +61,9 @@ export default defineSchema({
     subrole: v.optional(v.union(v.literal("waiter"), v.literal("kitchen"), v.literal("cashier"))),
     name: v.string(),
     isActive: v.optional(v.boolean()),
+    // Username for signing in with username + password, set by the owner or
+    // a manager (functions/logins.ts). Copy of the Better Auth user's username.
+    username: v.optional(v.string()),
   })
     .index("by_email", ["email"])
     .index("by_restaurant", ["restaurantId"]),
@@ -118,7 +127,11 @@ export default defineSchema({
   })
     .index("by_restaurant", ["restaurantId"])
     .index("by_table", ["tableId"])
-    .index("by_restaurant_created", ["restaurantId", "createdAt"]),
+    .index("by_restaurant_created", ["restaurantId", "createdAt"])
+    // Bounded reads by status; see convex/lib/orderQueries.ts.
+    .index("by_restaurant_status_created", ["restaurantId", "status", "createdAt"])
+    .index("by_restaurant_status_paid", ["restaurantId", "status", "paidAt"])
+    .index("by_restaurant_bill", ["restaurantId", "billNumber"]),
 
   // Last order number used per shop per local day; orders are numbered
   // 1, 2, 3, ... each day. One document per shop per day.

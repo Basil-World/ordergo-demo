@@ -327,6 +327,8 @@ export function MenuView({
                     <img
                       src={offer.imageUrl}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       className="absolute -right-6 top-1/2 h-32 w-32 -translate-y-1/2 rotate-12 rounded-full object-cover shadow-2xl shadow-black/40"
                     />
                   )}
@@ -392,7 +394,7 @@ export function MenuView({
                 <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-neutral-900">
                   {thumb ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumb} alt="" className="h-full w-full object-cover" />
+                    <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   ) : isAll ? (
                     <LayoutGrid className="h-4 w-4 text-orange-400" />
                   ) : (

@@ -6,7 +6,12 @@ import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { featuresOf, hasFeature } from "@/../convex/lib/features";
+import { featuresOf } from "@/../convex/lib/features";
+import {
+  chosenDashboardWidgets,
+  visibleDashboardWidgets,
+  type DashboardWidgetKey,
+} from "@/../convex/lib/dashboardWidgets";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
 import { useParams } from "next/navigation";
@@ -97,8 +102,10 @@ export default function DashboardClient() {
   const [togglingStockId, setTogglingStockId] = useState<string | null>(null);
 
   const restaurantDoc = useQuery(api.functions.restaurants.get, { id: restaurantId });
-  // Expenses are a separate feature; without it the dashboard shows revenue only.
-  const showExpenses = hasFeature(featuresOf(restaurantDoc), "expenses");
+  // Cards chosen for this cafe at onboarding, minus any whose feature is off.
+  const widgets = visibleDashboardWidgets(chosenDashboardWidgets(restaurantDoc), featuresOf(restaurantDoc));
+  const show = (key: DashboardWidgetKey) => widgets.includes(key);
+  const showExpenses = show("expenses");
 
   const addExpense = useMutation(api.functions.expenses.addExpense);
   const removeExpense = useMutation(api.functions.expenses.removeExpense);
@@ -110,7 +117,7 @@ export default function DashboardClient() {
     to: dayBounds.to,
   });
 
-  if (!dashboardData) {
+  if (!dashboardData || restaurantDoc === undefined) {
     return <DashboardLoading />;
   }
 
@@ -147,6 +154,9 @@ export default function DashboardClient() {
       : 0;
 
   const activeOrdersCount = today.pendingOrders + today.inProgressOrders;
+
+  const kpiCount = (["revenue", "orders", "avgOrderValue", "expenses", "outOfStock"] as const).filter(show).length;
+  const kpiColsClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-2 xl:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 xl:grid-cols-5"][kpiCount];
 
   const scrollToAndFocusExpense = () => {
     document.getElementById("expense-add-section")?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -321,15 +331,17 @@ export default function DashboardClient() {
             </Link>
           </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => scrollToSection("menu-stock-section")}
-            className="gap-1.5 rounded-full bg-white/20 text-white hover:bg-white/30 hover:text-white"
-          >
-            <Ban className="h-4 w-4" />
-            <span>Out of Stock</span>
-          </Button>
+          {show("outOfStock") && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => scrollToSection("menu-stock-section")}
+              className="gap-1.5 rounded-full bg-white/20 text-white hover:bg-white/30 hover:text-white"
+            >
+              <Ban className="h-4 w-4" />
+              <span>Out of Stock</span>
+            </Button>
+          )}
 
           <DailyReportDialog
             restaurantId={restaurantId}
@@ -345,9 +357,11 @@ export default function DashboardClient() {
         </div>
       </section>
 
-      {/* 4-Card KPI Grid */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1: Today's Revenue */}
+      {/* KPI cards (each one optional) */}
+      {kpiCount > 0 && (
+      <section className={`grid grid-cols-1 gap-4 ${kpiColsClass}`}>
+        {/* KPI: Today's Revenue */}
+        {show("revenue") && (
         <div className={`${kpiCardClass} flex flex-col justify-between`}>
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -363,8 +377,10 @@ export default function DashboardClient() {
             </div>
           </div>
         </div>
+        )}
 
-        {/* KPI 2: Orders Today */}
+        {/* KPI: Orders Today */}
+        {show("orders") && (
         <div className={`${kpiCardClass} flex flex-col justify-between`}>
           <div className="flex items-start justify-between">
             <div>
@@ -385,8 +401,10 @@ export default function DashboardClient() {
             </div>
           </div>
         </div>
+        )}
 
-        {/* KPI 3: Avg Order Value & Expenses */}
+        {/* KPI: Average Order Value */}
+        {show("avgOrderValue") && (
         <div className={`${kpiCardClass} flex flex-col justify-between`}>
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -398,22 +416,39 @@ export default function DashboardClient() {
               </h2>
             </div>
             <div className="rounded-xl bg-[#F7F1E8] p-2 text-[#3D271E] dark:bg-white/10 dark:text-white">
+              <Receipt className="h-5 w-5" />
+            </div>
+          </div>
+        </div>
+        )}
+
+        {/* KPI: Expenses & Net */}
+        {showExpenses && (
+        <div className={`${kpiCardClass} flex flex-col justify-between`}>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#754F3E] dark:text-muted-foreground">
+                Today&apos;s Expenses
+              </p>
+              <h2 className="mt-1 text-2xl font-bold text-[#C85A32] sm:text-3xl">
+                {formatCurrency(expenses.total)}
+              </h2>
+            </div>
+            <div className="rounded-xl bg-[#F7F1E8] p-2 text-[#3D271E] dark:bg-white/10 dark:text-white">
               <Wallet className="h-5 w-5" />
             </div>
           </div>
-          {showExpenses && (
           <div className="mt-4 flex items-center justify-between text-xs text-[#754F3E] dark:text-muted-foreground">
-            <span>
-              Expenses: <strong className="text-[#C85A32]">{formatCurrency(expenses.total)}</strong>
-            </span>
+            <span>Net balance</span>
             <span className={`font-medium ${netBalance >= 0 ? "text-[#2A1B14] dark:text-white" : "text-[#C85A32]"}`}>
-              Net: {formatCurrency(netBalance)}
+              {formatCurrency(netBalance)}
             </span>
           </div>
-          )}
         </div>
+        )}
 
-        {/* KPI 4: Out of Stock Alert */}
+        {/* KPI: Out of Stock Alert */}
+        {show("outOfStock") && (
         <button
           type="button"
           onClick={() => scrollToSection("menu-stock-section")}
@@ -454,19 +489,23 @@ export default function DashboardClient() {
             </span>
           </div>
         </button>
+        )}
       </section>
+      )}
 
-      {/* Primary Row: Revenue & Expense Tracker (7 cols) + Add Expense Log (5 cols) */}
+      {/* Primary Row: Payments (7 cols) + Expense Tracker (5 cols) */}
+      {(show("payments") || showExpenses) && (
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Revenue & Expenses + Payment Split */}
+        {/* Revenue (& Expenses) + Payment Split */}
+        {show("payments") && (
         <div className={`${cardClass} flex flex-col justify-between p-5 sm:p-6 ${showExpenses ? "xl:col-span-7" : "xl:col-span-12"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDE2D2] pb-4 dark:border-white/10">
             <h3 className="text-xl font-bold text-[#2A1B14] dark:text-white">
-              Revenue &amp; Expenses
+              {showExpenses ? <>Revenue &amp; Expenses</> : <>Revenue &amp; Payments</>}
             </h3>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className={`mt-4 grid grid-cols-1 gap-3 ${showExpenses ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
             <div className="rounded-2xl border border-[#EDE2D2] bg-[#F7F1E8]/70 p-3.5 dark:border-white/10 dark:bg-white/5">
               <div className="flex items-center justify-between text-xs text-[#754F3E] dark:text-muted-foreground">
                 <span>Collected</span>
@@ -480,6 +519,7 @@ export default function DashboardClient() {
               </p>
             </div>
 
+            {showExpenses && (
             <div className="rounded-2xl border border-[#EDE2D2] bg-[#F7F1E8]/70 p-3.5 dark:border-white/10 dark:bg-white/5">
               <div className="flex items-center justify-between text-xs text-[#754F3E] dark:text-muted-foreground">
                 <span>Expenses</span>
@@ -492,6 +532,7 @@ export default function DashboardClient() {
                 {expenses.items.length} {expenses.items.length === 1 ? "entry" : "entries"}
               </p>
             </div>
+            )}
 
             <div className="rounded-2xl border border-[#EDE2D2] bg-[#F7F1E8]/70 p-3.5 dark:border-white/10 dark:bg-white/5">
               <div className="flex items-center justify-between text-xs text-[#754F3E] dark:text-muted-foreground">
@@ -508,6 +549,7 @@ export default function DashboardClient() {
           </div>
 
           {/* Revenue vs Expense Bar */}
+          {showExpenses && (
           <div className="mt-4 space-y-1.5">
             <div className="flex items-center justify-between text-xs text-[#754F3E] dark:text-muted-foreground">
               <span>Revenue vs Expense Ratio</span>
@@ -526,6 +568,7 @@ export default function DashboardClient() {
               )}
             </div>
           </div>
+          )}
 
           {/* Payment Split Breakdown */}
           <div className="mt-5 space-y-2.5 border-t border-[#EDE2D2] pt-4 dark:border-white/10">
@@ -559,10 +602,11 @@ export default function DashboardClient() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Add Expense & Today's Expense Log */}
         {showExpenses && (
-        <div id="expense-add-section" className={`${cardClass} flex flex-col p-5 sm:p-6 xl:col-span-5`}>
+        <div id="expense-add-section" className={`${cardClass} flex flex-col p-5 sm:p-6 ${show("payments") ? "xl:col-span-5" : "xl:col-span-12"}`}>
           <div className="flex items-center justify-between border-b border-[#EDE2D2] pb-4 dark:border-white/10">
             <h3 className="text-xl font-bold text-[#2A1B14] dark:text-white">Add Expense</h3>
             <span className="rounded-full bg-[#FCECE6] px-2.5 py-1 text-xs font-semibold text-[#C85A32] dark:bg-red-500/15 dark:text-red-400">
@@ -638,11 +682,14 @@ export default function DashboardClient() {
         </div>
         )}
       </section>
+      )}
 
       {/* Table & Out of Stock Dropdown Row */}
+      {(show("tables") || show("outOfStock")) && (
       <section className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
         {/* Table Dropdown (7 cols) */}
-        <div className={`${cardClass} p-4 sm:px-6 xl:col-span-7`}>
+        {show("tables") && (
+        <div className={`${cardClass} p-4 sm:px-6 ${show("outOfStock") ? "xl:col-span-7" : "xl:col-span-12"}`}>
           <div
             role="button"
             tabIndex={0}
@@ -748,9 +795,11 @@ export default function DashboardClient() {
             </div>
           )}
         </div>
+        )}
 
         {/* Out of Stock Dropdown (5 cols) */}
-        <div id="menu-stock-section" className={`${cardClass} p-4 sm:px-6 xl:col-span-5`}>
+        {show("outOfStock") && (
+        <div id="menu-stock-section" className={`${cardClass} p-4 sm:px-6 ${show("tables") ? "xl:col-span-5" : "xl:col-span-12"}`}>
           <div
             role="button"
             tabIndex={0}
@@ -847,9 +896,12 @@ export default function DashboardClient() {
             </div>
           )}
         </div>
+        )}
       </section>
+      )}
 
       {/* Small Collapsible Sales Analytics Card (Hidden by default) */}
+      {show("salesAnalytics") && (
       <section className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -952,6 +1004,7 @@ export default function DashboardClient() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

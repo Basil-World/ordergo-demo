@@ -50,20 +50,29 @@ function LoginContent() {
         });
     }, [router, redirect]);
 
-    const signInWithPassword = async (signInEmail: string, signInPassword: string, key: string) => {
+    // One box takes either: anything with an "@" is an email, anything else
+    // a username that an owner or manager set up on the Staff page.
+    const signInWithPassword = async (identifier: string, signInPassword: string, key: string) => {
         setBusy(key);
         setError(null);
         setNotice(null);
-        const { error } = await authClient.signIn.email({
-            email: signInEmail.trim(),
-            password: signInPassword,
-            // Where to go after signing in, and where the confirmation link
-            // (emailed when the address is not verified yet) lands.
-            callbackURL: redirect,
-        });
+        const id = identifier.trim();
+        const { error } = id.includes("@")
+            ? await authClient.signIn.email({
+                  email: id,
+                  password: signInPassword,
+                  // Where to go after signing in, and where the confirmation link
+                  // (emailed when the address is not verified yet) lands.
+                  callbackURL: redirect,
+              })
+            : await authClient.signIn.username({
+                  username: id,
+                  password: signInPassword,
+                  callbackURL: redirect,
+              });
         if (error) {
             if (error.code === "EMAIL_NOT_VERIFIED") {
-                setNotice(`Please confirm your email first. We sent a new link to ${signInEmail.trim()}.`);
+                setNotice(`Please confirm your email first. We sent a new link to ${id}.`);
             } else {
                 setError(authErrorMessage(error));
             }
@@ -127,11 +136,15 @@ function LoginContent() {
 
             <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="space-y-1.5">
-                    <Label htmlFor="email">Email</Label>
+                    <Label htmlFor="email">Email or username</Label>
                     <Input
                         id="email"
-                        type="email"
-                        autoComplete="email"
+                        type="text"
+                        inputMode="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        autoComplete="username"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}

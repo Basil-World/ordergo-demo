@@ -7,6 +7,7 @@ import { requireCapability, requireShopMember } from "./permissions";
 import { canSetOrderStatus } from "../lib/roles";
 import { featuresOf, gstEnabledFor, hasFeature } from "../lib/features";
 import { addDays, dayKey, restaurantTimeZone, startOfDay } from "../lib/time";
+import { billableOrders, boardOrders, ordersOnBill, ordersPaidBetween, unpaidOrders } from "../lib/orderQueries";
 
 // Limits for public orders from the QR menu.
 const MAX_ORDER_LINES = 50;
@@ -243,11 +244,7 @@ export const list = query({
   returns: v.array(orderValidator),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "orders", "kitchen", "billing");
-    return await ctx.db
-      .query("orders")
-      .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
-      .order("asc")
-      .collect();
+    return await boardOrders(ctx, args.restaurantId);
   },
 });
 
@@ -395,24 +392,13 @@ export const listCompleted = query({
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "billing");
 
-    let orders = await ctx.db
-      .query("orders")
-      .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
-      .order("asc")
-      .collect();
-
-    // Filter by completed statuses (paid or completed)
-    orders = orders.filter(
-      (order) => order.status === "paid" || order.status === "completed"
+    // endDate is inclusive here; the helper's upper bound is exclusive.
+    let orders = await billableOrders(
+      ctx,
+      args.restaurantId,
+      args.startDate,
+      args.endDate === undefined ? undefined : args.endDate + 1
     );
-
-    // Filter by date range
-    if (args.startDate !== undefined) {
-      orders = orders.filter((order) => order.createdAt >= args.startDate!);
-    }
-    if (args.endDate !== undefined) {
-      orders = orders.filter((order) => order.createdAt <= args.endDate!);
-    }
 
     // Filter by table
     if (args.tableId !== undefined) {
@@ -449,8 +435,8 @@ export const getOrdersForBilling = query({
     const todayStart = startOfDay(Date.now(), timeZone);
     const [year, month, day] = dayKey(todayStart, timeZone).split("-").map(Number);
     const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 = Sunday
-    let startDate = 0;
-    let endDate = Infinity;
+    let startDate: number | undefined;
+    let endDate: number | undefined;
 
     switch (args.dateRange) {
       case "today":
@@ -467,27 +453,11 @@ export const getOrdersForBilling = query({
         startDate = addDays(todayStart, 1 - day, timeZone);
         break;
       case "all":
-        startDate = 0;
         break;
     }
 
-    let orders = await ctx.db
-      .query("orders")
-      .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
-      .order("desc") // Latest first is usually better for lists
-      .collect();
-
-    // Filter status: completed or paid
-    orders = orders.filter(
-      (order) => order.status === "completed" || order.status === "paid"
-    );
-
-    if (startDate > 0) {
-      orders = orders.filter((order) => order.createdAt >= startDate);
-    }
-    if (endDate !== Infinity) {
-      orders = orders.filter((order) => order.createdAt < endDate);
-    }
+    // Latest first is usually better for lists.
+    const orders = (await billableOrders(ctx, args.restaurantId, startDate, endDate)).reverse();
 
     // Fetch tables
     const uniqueTableIds = [...new Set(orders.map(o => o.tableId))];
@@ -609,12 +579,7 @@ export const undoOrderPaid = mutation({
     const bill =
       order.billNumber === undefined
         ? [order]
-        : (
-            await ctx.db
-              .query("orders")
-              .withIndex("by_restaurant", (q) => q.eq("restaurantId", order.restaurantId))
-              .collect()
-          ).filter((o) => o.billNumber === order.billNumber && o.status === "paid");
+        : (await ordersOnBill(ctx, order.restaurantId, order.billNumber)).filter((o) => o.status === "paid");
 
     const now = Date.now();
     for (const o of bill) {
@@ -657,14 +622,10 @@ export const getDayClose = query({
   }),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "billing");
-    const orders = await ctx.db
-      .query("orders")
-      .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
-      .collect();
-
-    const paid = orders.filter(
-      (o) => o.status === "paid" && o.paidAt !== undefined && o.paidAt >= args.from && o.paidAt < args.to
-    );
+    const [paid, unpaid] = await Promise.all([
+      ordersPaidBetween(ctx, args.restaurantId, args.from, args.to),
+      unpaidOrders(ctx, args.restaurantId),
+    ]);
     const empty = () => ({ count: 0, amount: 0 });
     const byMethod = { cash: empty(), upi: empty(), card: empty(), other: empty() };
     const billsSeen = new Set<string>();
@@ -687,7 +648,6 @@ export const getDayClose = query({
       tips = round2(tips + (o.tipAmount ?? 0));
     }
 
-    const unpaid = orders.filter((o) => o.status === "completed");
     return {
       bills: billsSeen.size,
       orders: paid.length,
