@@ -4,6 +4,7 @@
 export const SUPER_ADMINS: string[] = [
   "noelmcv7@gmail.com",
   "muhammedbasilpv@gmail.com",
+  "ordergocorporate@gmail.com",
 ];
 
 export function isSuperAdminEmail(email: string | null | undefined) {
