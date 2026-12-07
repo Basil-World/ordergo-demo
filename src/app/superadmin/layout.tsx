@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-    title: "Super admin - OrderGo",
+    title: "Super admin - Taalbe",
     // Keep the page out of search results.
     robots: { index: false, follow: false },
 };

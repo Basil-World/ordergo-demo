@@ -33,9 +33,14 @@ export type Capability =
   | "billing" // billing, mark paid
   | "cleaning" // table cleaning board
   | "menu" // edit menu
+  | "stock" // stock page: limited-stock counts
   | "tables" // create/delete tables, QR codes
   | "staff" // manage staff
-  | "settings"; // shop settings (name, GST, ...)
+  | "settings" // shop settings (name, GST, ...)
+  | "service" // guests' "call waiter" / "ask for bill" requests
+  | "takeOrders" // waiter enters an order for a table
+  | "moveTables" // change or merge a table's orders
+  | "feedback"; // guests' ratings and comments
 
 const CAPABILITIES: Record<Capability, readonly ShopRole[]> = {
   dashboard: ["manager"],
@@ -44,9 +49,14 @@ const CAPABILITIES: Record<Capability, readonly ShopRole[]> = {
   billing: ["manager", "cashier"],
   cleaning: ["manager", "cleaner"],
   menu: ["manager"],
+  stock: ["manager", "kitchen"],
   tables: ["manager"],
   staff: ["manager"],
   settings: ["manager"],
+  service: ["manager", "waiter", "cashier"],
+  takeOrders: ["manager", "waiter"],
+  moveTables: ["manager", "waiter", "cashier"],
+  feedback: ["manager"],
 };
 
 const isAboveShop = (role: AccessRole) => role === "super_admin" || role === "owner";
@@ -115,8 +125,10 @@ export const PAGE_CAPABILITY: Record<string, Capability> = {
   cleaning: "cleaning",
   menu: "menu",
   offers: "menu",
+  stock: "stock",
   staff: "staff",
   "qr-codes": "tables",
+  feedback: "feedback",
 };
 
 export function normalizeStaffRole(

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useParams } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import {
+  ArrowRightLeft,
   Calendar,
   Download,
   FileText,
@@ -23,8 +24,10 @@ import { api } from "@/../convex/_generated/api";
 import { Doc, Id } from "@/../convex/_generated/dataModel";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/../convex/lib/payments";
 import { can } from "@/../convex/lib/roles";
-import { useShopRole } from "@/hooks/use-shop-role";
-import { printOrderReceipt } from "@/lib/print-receipt";
+import { useShopAccess, useShopRole } from "@/hooks/use-shop-role";
+import { MoveTableDialog } from "@/components/orders/move-table-dialog";
+import { printBillFor } from "./bill-print";
+import { usePrinterSettings } from "@/lib/printing/printers";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,9 +62,10 @@ import {
 import { OrderProgress } from "@/components/order-progress";
 import { ExpandableCard } from "@/components/expandable-card";
 import BillingSettingsDialog from "./BillingSettingsDialog";
-import { featuresOf, hasFeature } from "@/../convex/lib/features";
+import { canInShop, featuresOf, hasFeature } from "@/../convex/lib/features";
 import { PAYMENT_BUTTONS, PaymentDialog, type PayableOrder } from "./PaymentDialog";
 import { DayCloseDialog } from "./DayCloseDialog";
+import { ServiceRequests } from "@/components/service-requests";
 import {
   exportCsv,
   exportPdf,
@@ -108,6 +112,9 @@ export default function BillingPage() {
   const params = useParams();
   const restaurantId = params.restaurantId as Id<"restaurants">;
   const role = useShopRole(restaurantId);
+  const access = useShopAccess(restaurantId);
+  const canMoveTables = !!access && canInShop(access.role, access.features, "moveTables");
+  const [moveOpen, setMoveOpen] = useState(false);
   const now = useNow();
 
   const [dateRange, setDateRange] = useState<DateRange>("all");
@@ -115,11 +122,24 @@ export default function BillingPage() {
   const [methodFilter, setMethodFilter] = useState<PaymentMethod | "all">("all");
   const [search, setSearch] = useState("");
   const [payment, setPayment] = useState<{ orders: PayableOrder[]; method: PaymentMethod } | null>(null);
+  // Bill just paid on this device, waiting to be auto-printed.
+  const [printPending, setPrintPending] = useState<number | null>(null);
+  const printerSettings = usePrinterSettings();
 
   const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
   const orders = useQuery(api.functions.orders.getOrdersForBilling, { restaurantId, dateRange }) as
     | BillingOrderRow[]
     | undefined;
+
+  // Auto-print: once the bill paid on this device shows up as paid.
+  const printedBill = useRef<number | null>(null);
+  useEffect(() => {
+    if (printPending === null || printedBill.current === printPending || !orders || !restaurant) return;
+    const bill = orders.filter((o) => o.status === "paid" && o.billNumber === printPending);
+    if (bill.length === 0) return;
+    printedBill.current = printPending;
+    void printBillFor(bill, restaurant);
+  }, [printPending, orders, restaurant]);
 
   // Search by table name, order number or bill number.
   // "bill 12" searches bill numbers, "order 4" order numbers; anything else
@@ -154,7 +174,7 @@ export default function BillingPage() {
   const money = (n: number) => `${currencySymbol}${n.toFixed(2)}`;
 
   const all = orders ?? [];
-  const unpaidOrders = all.filter((o) => o.status === "completed");
+  const unpaidOrders = all.filter((o) => o.status === "served" || o.status === "completed");
   const paidOrders = all.filter((o) => o.status === "paid");
 
   // Revenue: discounted item totals (before GST), as the rest of the app reports it.
@@ -172,14 +192,6 @@ export default function BillingPage() {
   const visiblePaid = paidOrders
     .filter((o) => methodFilter === "all" || o.paymentMethod === methodFilter)
     .filter(matchesSearch);
-
-  // Tables with more than one unpaid order can be paid as one bill.
-  const mergeGroups = Object.values(
-    visibleUnpaid.reduce<Record<string, BillingOrderRow[]>>((groups, o) => {
-      (groups[o.tableId] ??= []).push(o);
-      return groups;
-    }, {})
-  ).filter((group) => group.length > 1);
 
   const openPayment = (rows: BillingOrderRow[], method: PaymentMethod) =>
     setPayment({
@@ -214,6 +226,18 @@ export default function BillingPage() {
         <h1 className="text-3xl font-bold">Billing</h1>
         <p className="text-sm text-muted-foreground mt-1">Completed orders and receipts</p>
       </div>
+
+      <ServiceRequests restaurantId={restaurantId} kinds={["bill"]} />
+
+      {canMoveTables && (
+        <>
+          <Button variant="outline" className="gap-2 rounded-full" onClick={() => setMoveOpen(true)}>
+            <ArrowRightLeft className="h-4 w-4" />
+            Change / merge table
+          </Button>
+          <MoveTableDialog restaurantId={restaurantId} open={moveOpen} onOpenChange={setMoveOpen} />
+        </>
+      )}
 
       {/* Filters and tools */}
       <div className="space-y-2">
@@ -312,33 +336,6 @@ export default function BillingPage() {
         </TabsList>
 
         <TabsContent value="unpaid" className="space-y-3 pt-4">
-          {mergeGroups.map((group) => {
-            const itemTotal = group.reduce((sum, o) => sum + (o.originalAmount ?? o.totalAmount), 0);
-            return (
-              <div
-                key={group[0].tableId}
-                className="space-y-2 rounded-2xl border border-orange-200 bg-orange-50 p-3 dark:border-orange-500/30 dark:bg-orange-500/10"
-              >
-                <p className="flex items-center gap-2 text-sm font-semibold text-orange-800 dark:text-orange-300">
-                  <Layers className="h-4 w-4" aria-hidden />
-                  {group[0].tableLabel} has {group.length} unpaid orders · {money(itemTotal)} before GST
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {PAYMENT_BUTTONS.map(({ method, icon: Icon }) => (
-                    <Button
-                      key={method}
-                      size="sm"
-                      onClick={() => openPayment(group, method)}
-                      className="rounded-xl bg-orange-500 text-white hover:bg-orange-600"
-                    >
-                      <Icon className="h-4 w-4" aria-hidden />
-                      Pay all · {PAYMENT_METHOD_LABELS[method]}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
           <OrdersList
             orders={visibleUnpaid}
             allOrders={all}
@@ -348,7 +345,7 @@ export default function BillingPage() {
             currencySymbol={currencySymbol}
             now={now}
             searching={search.trim() !== ""}
-            onPay={(order, method) => openPayment([order], method)}
+            onPay={openPayment}
           />
         </TabsContent>
 
@@ -414,6 +411,11 @@ export default function BillingPage() {
           gstPercentage={gstPercentage}
           currencySymbol={currencySymbol}
           onClose={() => setPayment(null)}
+          onPaid={(billNumber) => {
+            if (printerSettings.autoBill && hasFeature(featuresOf(restaurant), "thermalPrinting")) {
+              setPrintPending(billNumber);
+            }
+          }}
         />
       )}
     </div>
@@ -466,7 +468,7 @@ function OrdersList({
   currencySymbol: string;
   now: number;
   searching: boolean;
-  onPay?: (order: BillingOrderRow, method: PaymentMethod) => void;
+  onPay?: (orders: BillingOrderRow[], method: PaymentMethod) => void;
 }) {
   if (loading) {
     return (
@@ -486,9 +488,34 @@ function OrdersList({
 
   const money = (n: number) => `${currencySymbol}${n.toFixed(2)}`;
 
+  // Unpaid orders from the same table become one bill (one card, one
+  // payment). Paid orders stay one card each.
+  const groups =
+    type === "unpaid"
+      ? Object.values(
+          orders.reduce<Record<string, BillingOrderRow[]>>((byTable, o) => {
+            (byTable[o.tableId] ??= []).push(o);
+            return byTable;
+          }, {})
+        )
+      : orders.map((o) => [o]);
+
   return (
     <div className="space-y-3">
-      {orders.map((order) => {
+      {groups.map((group) => {
+        if (group.length > 1) {
+          return (
+            <TableBillCard
+              key={group[0].tableId}
+              orders={group}
+              restaurant={restaurant}
+              money={money}
+              now={now}
+              onPay={(method) => onPay?.(group, method)}
+            />
+          );
+        }
+        const order = group[0];
         const items: { name: string; quantity: number; price: number }[] = JSON.parse(order.items);
         const amounts = orderAmounts(order, restaurant);
         const waitingMin = Math.floor((now - readySince(order)) / 60_000);
@@ -595,7 +622,7 @@ function OrdersList({
                   {PAYMENT_BUTTONS.map(({ method, icon: Icon }) => (
                     <Button
                       key={method}
-                      onClick={() => onPay?.(order, method)}
+                      onClick={() => onPay?.([order], method)}
                       className="h-auto flex-col gap-1 rounded-xl bg-green-600 py-2.5 text-white shadow-sm hover:bg-green-700"
                     >
                       <Icon className="h-5 w-5" aria-hidden />
@@ -605,7 +632,7 @@ function OrdersList({
                 </div>
                 <Button
                   variant="outline"
-                  onClick={() => printOrderReceipt(order, restaurant, order.tableNumber)}
+                  onClick={() => printBillFor([order], restaurant)}
                   className="w-full rounded-xl"
                 >
                   <Printer className="h-4 w-4 mr-1" />
@@ -619,6 +646,141 @@ function OrdersList({
         );
       })}
     </div>
+  );
+}
+
+// All of a table's unpaid orders as one bill: items combined, one total,
+// paid together.
+function TableBillCard({
+  orders,
+  restaurant,
+  money,
+  now,
+  onPay,
+}: {
+  orders: BillingOrderRow[];
+  restaurant: BillingRestaurant;
+  money: (n: number) => string;
+  now: number;
+  onPay: (method: PaymentMethod) => void;
+}) {
+  const sorted = [...orders].sort((x, y) => x.createdAt - y.createdAt);
+  // The same dish at the same price is one line.
+  const lines = new Map<string, { name: string; quantity: number; price: number }>();
+  for (const o of sorted) {
+    for (const item of JSON.parse(o.items) as { name: string; quantity: number; price: number }[]) {
+      const key = `${item.name}|${item.price}`;
+      const line = lines.get(key);
+      if (line) line.quantity += item.quantity;
+      else lines.set(key, { name: item.name, quantity: item.quantity, price: item.price });
+    }
+  }
+  const totals = sorted.reduce(
+    (sum, o) => {
+      const a = orderAmounts(o, restaurant);
+      return {
+        itemTotal: sum.itemTotal + a.itemTotal,
+        discount: sum.discount + a.discount,
+        gst: sum.gst + a.gst,
+        tip: sum.tip + a.tip,
+        paid: sum.paid + a.paid,
+      };
+    },
+    { itemTotal: 0, discount: 0, gst: 0, tip: 0, paid: 0 }
+  );
+  const waitingMin = Math.floor((now - Math.min(...sorted.map(readySince))) / 60_000);
+  const overdue = waitingMin > UNPAID_ALERT_MINUTES;
+  const orderNos = sorted.map((o) => o.orderNumber ?? o._id.slice(-4).toUpperCase()).join(", ");
+  const undone = sorted.find((o) => o.paymentUndoneBy && o.paymentUndoneAt);
+
+  return (
+    <ExpandableCard
+      title={sorted[0].tableLabel}
+      className={overdue ? "border-red-300 dark:border-red-500/40" : undefined}
+      meta={
+        <>
+          <span className="flex items-center gap-1 text-sm font-semibold text-gray-600 dark:text-gray-300">
+            <Layers className="h-3.5 w-3.5" aria-hidden />
+            {sorted.length} orders
+          </span>
+          <Badge
+            className={`${
+              overdue
+                ? "bg-red-100 text-red-700 hover:bg-red-100 border-red-200"
+                : "bg-orange-100 text-orange-700 hover:bg-orange-100 border-orange-200"
+            } w-fit rounded-full px-2.5`}
+          >
+            {overdue
+              ? waitingMin >= 60
+                ? `${Math.floor(waitingMin / 60)} h ${waitingMin % 60} min`
+                : `${waitingMin} min`
+              : "Unpaid"}
+          </Badge>
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-gray-500 dark:text-gray-400 mb-3">
+        <span>First order {format(sorted[0].createdAt, "dd MMM yyyy, hh:mm a")}</span>
+        <span>Orders {orderNos}</span>
+      </div>
+
+      {undone?.paymentUndoneAt && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          Payment undone by {undone.paymentUndoneBy}, {format(undone.paymentUndoneAt, "dd MMM, hh:mm a")}
+        </p>
+      )}
+
+      <div className="bg-gray-50/50 dark:bg-white/5 border border-gray-100 dark:border-white/5 rounded-xl p-3">
+        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">Order Items</p>
+        <div className="space-y-2 mb-3">
+          {[...lines.entries()].map(([key, item]) => (
+            <div key={key} className="flex justify-between text-sm">
+              <span className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+                <span className="w-5 h-5 rounded-full bg-white dark:bg-white/10 border border-gray-200 dark:border-white/10 text-[10px] font-bold flex items-center justify-center">
+                  {item.quantity}
+                </span>
+                {item.name}
+              </span>
+              <span className="font-medium text-gray-900 dark:text-white">{money(item.price * item.quantity)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-1 border-t border-gray-200 dark:border-white/10 pt-3 text-sm">
+          {(totals.discount > 0 || totals.gst > 0 || totals.tip > 0) && (
+            <>
+              <AmountRow label="Item total" value={money(totals.itemTotal)} />
+              {totals.discount > 0 && <AmountRow label="Discount" value={`-${money(totals.discount)}`} />}
+              {totals.gst > 0 && <AmountRow label="GST" value={money(totals.gst)} />}
+              {totals.tip > 0 && <AmountRow label="Tip" value={money(totals.tip)} />}
+            </>
+          )}
+          <div className="flex justify-between pt-1">
+            <span className="text-sm font-medium text-gray-500 dark:text-gray-400">To collect</span>
+            <span className="text-xl font-bold text-gray-900 dark:text-white">{money(totals.paid)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Paid by</p>
+        <div className="grid grid-cols-3 gap-2">
+          {PAYMENT_BUTTONS.map(({ method, icon: Icon }) => (
+            <Button
+              key={method}
+              onClick={() => onPay(method)}
+              className="h-auto flex-col gap-1 rounded-xl bg-green-600 py-2.5 text-white shadow-sm hover:bg-green-700"
+            >
+              <Icon className="h-5 w-5" aria-hidden />
+              {PAYMENT_METHOD_LABELS[method]}
+            </Button>
+          ))}
+        </div>
+        <Button variant="outline" onClick={() => printBillFor(sorted, restaurant)} className="w-full rounded-xl">
+          <Printer className="h-4 w-4 mr-1" />
+          Print table bill
+        </Button>
+      </div>
+    </ExpandableCard>
   );
 }
 
@@ -663,7 +825,7 @@ function PaidActions({
       <div className="grid grid-cols-2 gap-2 mt-3">
         <Button
           variant="outline"
-          onClick={() => printOrderReceipt(order, restaurant, order.tableNumber)}
+          onClick={() => printBillFor(billOrders, restaurant)}
           className="rounded-xl"
         >
           <Printer className="h-4 w-4" /> Receipt

@@ -12,14 +12,22 @@ export const FEATURE_KEYS = [
   "offers",
   "promoBanners",
   "foodPhotos",
+  "itemOptions",
   "orders",
+  "itemNotes",
+  "serviceCalls",
+  "staffOrdering",
+  "tableTransfer",
   "kitchen",
+  "kotIntegration",
   "billing",
   "gst",
+  "thermalPrinting",
   "dashboard",
   "expenses",
   "staff",
   "cleaning",
+  "feedback",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -27,14 +35,22 @@ export const featureKeyValidator = v.union(
   v.literal("offers"),
   v.literal("promoBanners"),
   v.literal("foodPhotos"),
+  v.literal("itemOptions"),
   v.literal("orders"),
+  v.literal("itemNotes"),
+  v.literal("serviceCalls"),
+  v.literal("staffOrdering"),
+  v.literal("tableTransfer"),
+  v.literal("kotIntegration"),
+  v.literal("thermalPrinting"),
   v.literal("kitchen"),
   v.literal("billing"),
   v.literal("gst"),
   v.literal("dashboard"),
   v.literal("expenses"),
   v.literal("staff"),
-  v.literal("cleaning")
+  v.literal("cleaning"),
+  v.literal("feedback")
 );
 
 export type FeatureGroup = "Customer menu" | "Ordering" | "Billing" | "Insights" | "Team";
@@ -71,6 +87,13 @@ export const FEATURES: readonly FeatureInfo[] = [
     requires: [],
   },
   {
+    key: "itemOptions",
+    label: "Variants & add-ons",
+    description: "Half/Full or sizes with their own prices, and paid extras like extra cheese.",
+    group: "Customer menu",
+    requires: [],
+  },
+  {
     key: "orders",
     label: "QR ordering & order board",
     description: "Customers order from their phone and track it; waiter board to accept and serve.",
@@ -78,9 +101,44 @@ export const FEATURES: readonly FeatureInfo[] = [
     requires: [],
   },
   {
+    key: "itemNotes",
+    label: "Special instructions",
+    description: "Guests add a note per dish (\"less spicy\") from suggestions or their own words.",
+    group: "Ordering",
+    requires: ["orders"],
+  },
+  {
+    key: "serviceCalls",
+    label: "Call waiter & ask for bill",
+    description: "Guests call a waiter or ask for the bill from their phone; staff see it on the order board.",
+    group: "Ordering",
+    requires: ["orders"],
+  },
+  {
+    key: "staffOrdering",
+    label: "Waiter order taking",
+    description: "Waiters take orders at the table on their phone, including straight from a guest's call.",
+    group: "Ordering",
+    requires: ["orders"],
+  },
+  {
+    key: "tableTransfer",
+    label: "Change & merge tables",
+    description: "Move a table's open orders to another table, or merge two tables into one bill.",
+    group: "Ordering",
+    requires: ["orders"],
+  },
+  {
     key: "kitchen",
     label: "Kitchen display",
     description: "Kitchen screen to mark orders preparing and ready.",
+    group: "Ordering",
+    requires: ["orders"],
+  },
+  {
+    key: "kotIntegration",
+    label: "External KOT system",
+    description: "Send every accepted order as a kitchen ticket (KOT) to the cafe's existing KOT/POS system.",
     group: "Ordering",
     requires: ["orders"],
   },
@@ -94,9 +152,16 @@ export const FEATURES: readonly FeatureInfo[] = [
   {
     key: "gst",
     label: "GST billing",
-    description: "GST on bills and receipts, GST invoices and GST settings.",
+    description: "CGST + SGST split, HSN/SAC codes, GST invoices and GST settings.",
     group: "Billing",
     requires: ["billing"],
+  },
+  {
+    key: "thermalPrinting",
+    label: "Thermal printing (ESC/POS)",
+    description: "Print bills and kitchen tickets (KOT) on 58/80 mm thermal printers over USB or Bluetooth.",
+    group: "Billing",
+    requires: ["orders"],
   },
   {
     key: "dashboard",
@@ -124,6 +189,13 @@ export const FEATURES: readonly FeatureInfo[] = [
     label: "Table cleaning",
     description: "Cleaning board for marking tables clean.",
     group: "Team",
+    requires: [],
+  },
+  {
+    key: "feedback",
+    label: "Feedback & ratings",
+    description: "Guests rate their visit from the QR menu; owners see ratings and comments.",
+    group: "Insights",
     requires: [],
   },
 ];
@@ -178,10 +250,15 @@ export function dependents(key: FeatureKey): FeatureKey[] {
   return FEATURE_KEYS.filter((k) => k !== key && !remaining.includes(k));
 }
 
+// Optional extras chosen on top of any plan ("with or without photos"),
+// priced on their own. Plans never include them.
+export const PLAN_ADDONS: readonly FeatureKey[] = ["foodPhotos"];
+const PLAN_FEATURES = FEATURE_KEYS.filter((k) => !PLAN_ADDONS.includes(k));
+
 export const PRESETS: readonly { id: string; label: string; features: readonly FeatureKey[] }[] = [
-  { id: "menu", label: "Menu only", features: ["offers", "promoBanners", "foodPhotos"] },
-  { id: "billing", label: "Billing", features: FEATURE_KEYS.filter((k) => k !== "gst") },
-  { id: "all", label: "Everything", features: FEATURE_KEYS },
+  { id: "menu", label: "Basic", features: ["offers", "promoBanners", "itemOptions", "feedback"] },
+  { id: "billing", label: "Elite", features: PLAN_FEATURES.filter((k) => k !== "gst") },
+  { id: "all", label: "Business", features: PLAN_FEATURES },
 ];
 
 // ---- Plan upgrades ----------------------------------------------------------
@@ -197,15 +274,43 @@ export function currentPlanLabel(features: readonly FeatureKey[]): string {
   return label;
 }
 
-// The next preset up (Menu only -> Billing -> Everything). Features the cafe
-// already has are always kept, so an upgrade never takes anything away.
-// Null when the cafe already has everything.
-export function nextPlan(features: readonly FeatureKey[]): Plan | null {
-  for (const preset of PRESETS) {
-    if (preset.features.every((k) => features.includes(k))) continue;
-    return { id: preset.id, label: preset.label, features: withRequirements([...features, ...preset.features]) };
-  }
-  return null;
+export function planById(id: string) {
+  return PRESETS.find((p) => p.id === id) ?? null;
+}
+
+// The cafe's features after moving to a plan, optionally with food photos.
+// Features the cafe already has are always kept, so an upgrade never takes
+// anything away (choosing "without photos" keeps photos it already has).
+export function featuresAfterUpgrade(
+  features: readonly FeatureKey[],
+  planId: string,
+  withPhotos = false
+): FeatureKey[] {
+  const plan = planById(planId);
+  return withRequirements([
+    ...features,
+    ...(plan?.features ?? []),
+    ...(withPhotos ? (["foodPhotos"] as FeatureKey[]) : []),
+  ]);
+}
+
+// Whether this choice would add something (plans only go up:
+// Basic -> Elite -> Business). Staying on the current plan and adding
+// photos counts.
+export function isUpgrade(features: readonly FeatureKey[], planId: string, withPhotos = false): boolean {
+  if (!planById(planId)) return false;
+  return featuresAfterUpgrade(features, planId, withPhotos).some((k) => !features.includes(k));
+}
+
+// Every plan with where the cafe stands on it, for the owner's plan picker.
+export function planLadder(features: readonly FeatureKey[]): (Plan & { status: "current" | "included" | "upgrade" })[] {
+  const current = currentPlanLabel(features);
+  return PRESETS.map((p) => ({
+    id: p.id,
+    label: p.label,
+    features: featuresAfterUpgrade(features, p.id),
+    status: p.label === current ? "current" : isUpgrade(features, p.id) ? "upgrade" : "included",
+  }));
 }
 
 // ---- A cafe's features ------------------------------------------------------
@@ -259,9 +364,15 @@ const CAPABILITY_FEATURE: Record<Capability, FeatureKey | null> = {
   billing: "billing",
   cleaning: "cleaning",
   menu: null,
+  // Stock goes down when orders are accepted, so it needs QR ordering.
+  stock: "orders",
   tables: null,
   staff: "staff",
   settings: null,
+  service: "serviceCalls",
+  takeOrders: "staffOrdering",
+  moveTables: "tableTransfer",
+  feedback: "feedback",
 };
 
 // Features a staff role needs to be usable at a cafe. Every staff login
@@ -318,7 +429,14 @@ export const DEFAULT_FEATURE_PRICES: Record<FeatureKey, number> = {
   offers: 99,
   promoBanners: 49,
   foodPhotos: 49,
+  itemOptions: 99,
   orders: 499,
+  itemNotes: 49,
+  serviceCalls: 99,
+  staffOrdering: 199,
+  tableTransfer: 49,
+  kotIntegration: 199,
+  thermalPrinting: 149,
   kitchen: 199,
   billing: 399,
   gst: 199,
@@ -326,6 +444,7 @@ export const DEFAULT_FEATURE_PRICES: Record<FeatureKey, number> = {
   expenses: 99,
   staff: 199,
   cleaning: 99,
+  feedback: 99,
 };
 
 export type Pricing = { currency: string; basePrice: number; featurePrices: Record<FeatureKey, number> };
@@ -338,4 +457,13 @@ export const DEFAULT_PRICING: Pricing = {
 
 export function monthlyPrice(features: readonly FeatureKey[], pricing: Pricing): number {
   return features.reduce((sum, key) => sum + (pricing.featurePrices[key] ?? 0), pricing.basePrice);
+}
+
+// The plans with their monthly price, for the public landing page. Only plan
+// totals are shown there, not the price of each feature.
+export function planPrices(pricing: Pricing) {
+  return PRESETS.map((p) => {
+    const features = withRequirements(p.features);
+    return { id: p.id, label: p.label, monthlyPrice: monthlyPrice(features, pricing), features };
+  });
 }

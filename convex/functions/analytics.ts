@@ -7,6 +7,10 @@ type OrderItem = {
   quantity: number;
   name: string;
   price: number;
+  // Dish name without its variant/add-ons (customised lines only).
+  baseName?: string;
+  // An add-on ordered without its dish: revenue, but not a dish sold.
+  addonOnly?: boolean;
 };
 
 // Get analytics data for a restaurant - optimized with single-pass aggregation
@@ -178,12 +182,12 @@ export const getAnalytics = query({
         for (const item of items) {
           const existing = itemSales.get(item.itemId);
           if (existing) {
-            existing.quantity += item.quantity;
+            existing.quantity += item.addonOnly ? 0 : item.quantity;
             existing.revenue += item.price * item.quantity;
           } else {
             itemSales.set(item.itemId, {
-              name: item.name,
-              quantity: item.quantity,
+              name: item.baseName ?? item.name,
+              quantity: item.addonOnly ? 0 : item.quantity,
               revenue: item.price * item.quantity,
             });
           }

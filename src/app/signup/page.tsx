@@ -79,7 +79,7 @@ export default function SignupPage() {
     return (
         <AuthShell
             title="Create your account"
-            description="Use the email your restaurant owner or manager added you with."
+            description="Use the email your cafe was approved with, or the one your owner or manager added you with."
             footer={
                 <>
                     Already have an account?{" "}

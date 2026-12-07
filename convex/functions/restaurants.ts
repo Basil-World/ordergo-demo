@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, requireSuperAdmin } from "./permissions";
@@ -6,7 +6,9 @@ import { accessRoleValidator } from "./staff";
 import { featureKeyValidator, featuresOf, gstEnabledFor, hasFeature, withRequirements } from "../lib/features";
 import { dashboardWidgetValidator, normalizeDashboardWidgets } from "../lib/dashboardWidgets";
 
-const restaurantFields = {
+// Every field of a restaurant as sent to staff screens. Shared with pages.ts
+// so a new restaurant field only needs adding here (and in the schema).
+export const restaurantFields = {
   _id: v.id("restaurants"),
   _creationTime: v.number(),
   name: v.string(),
@@ -18,6 +20,7 @@ const restaurantFields = {
   gstEnabled: v.optional(v.boolean()),
   gstPercentage: v.optional(v.number()),
   gstNumber: v.optional(v.string()),
+  sacCode: v.optional(v.string()),
   ownerEmail: v.optional(v.string()),
   ownerName: v.optional(v.string()),
   ownerUsername: v.optional(v.string()),
@@ -31,8 +34,10 @@ const restaurantFields = {
   showItemImages: v.optional(v.boolean()),
   suspended: v.optional(v.boolean()),
   suspendedAt: v.optional(v.number()),
-  previousFeatures: v.optional(v.array(featureKeyValidator)),
   planChangedAt: v.optional(v.number()),
+  planRequest: v.optional(
+    v.object({ planId: v.string(), withPhotos: v.optional(v.boolean()), requestedAt: v.number(), requestedBy: v.string() })
+  ),
 };
 
 // Effective features, and gstEnabled as it applies today: off without the
@@ -163,6 +168,18 @@ export const getPublic = query({
       canOrder: v.boolean(),
       showPromoBanners: v.boolean(),
       showItemImages: v.boolean(),
+      // Guest extras the cafe has: variants & add-ons, notes per dish,
+      // call waiter / ask for bill, and ratings.
+      itemOptions: v.boolean(),
+      itemNotes: v.boolean(),
+      serviceCalls: v.boolean(),
+      feedback: v.boolean(),
+      // Tax details for the guest's receipt (CGST/SGST split), only when
+      // the cafe has GST on.
+      gstEnabled: v.optional(v.boolean()),
+      gstPercentage: v.optional(v.number()),
+      gstNumber: v.optional(v.string()),
+      sacCode: v.optional(v.string()),
       // The cafe is switched off: the QR page shows only a notice.
       suspended: v.boolean(),
     }),
@@ -181,11 +198,27 @@ export const getPublic = query({
         canOrder: false,
         showPromoBanners: false,
         showItemImages: false,
+        itemOptions: false,
+        itemNotes: false,
+        serviceCalls: false,
+        feedback: false,
         suspended: true,
       };
     }
+    const features = featuresOf(r);
+    const gstOn = hasFeature(features, "gst") && !!r.gstEnabled;
     return {
       suspended: false,
+      ...(gstOn && {
+        gstEnabled: true,
+        gstPercentage: r.gstPercentage,
+        gstNumber: r.gstNumber,
+        sacCode: r.sacCode,
+      }),
+      itemOptions: hasFeature(features, "itemOptions"),
+      itemNotes: hasFeature(features, "itemNotes"),
+      serviceCalls: hasFeature(features, "serviceCalls"),
+      feedback: hasFeature(features, "feedback"),
       _id: r._id,
       name: r.name,
       address: r.address,
@@ -201,7 +234,7 @@ export const getPublic = query({
 });
 
 // Switch a cafe off or back on (Super Admin only). While suspended, owners
-// and staff cannot use OrderGo for it and the QR menu takes no orders;
+// and staff cannot use Taalbe for it and the QR menu takes no orders;
 // nothing is deleted.
 export const setSuspended = mutation({
   args: { id: v.id("restaurants"), suspended: v.boolean() },
@@ -295,15 +328,24 @@ export const updateSettings = mutation({
     gstEnabled: v.optional(v.boolean()),
     gstPercentage: v.optional(v.number()),
     gstNumber: v.optional(v.string()),
+    // SAC code for restaurant service on GST bills (default 996331).
+    sacCode: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { features } = await requireCapability(ctx, args.restaurantId, "settings");
 
-    const { restaurantId, gstEnabled, gstPercentage, gstNumber, ...updates } = args;
+    const { restaurantId, gstEnabled, gstPercentage, gstNumber, sacCode, ...updates } = args;
+    if (gstPercentage !== undefined && (!Number.isFinite(gstPercentage) || gstPercentage < 0 || gstPercentage > 28)) {
+      throw new ConvexError("GST rate must be between 0 and 28%");
+    }
+    const sac = sacCode?.replace(/\s+/g, "");
+    if (sac && !/^\d{4,8}$/.test(sac)) throw new ConvexError("SAC code should be 4 to 8 digits");
     // GST settings belong to the GST feature; without it they are left as
     // stored so nothing is lost if the cafe moves back.
-    const gstUpdates = hasFeature(features, "gst") ? { gstEnabled, gstPercentage, gstNumber } : {};
+    const gstUpdates = hasFeature(features, "gst")
+      ? { gstEnabled, gstPercentage, gstNumber, ...(sacCode !== undefined ? { sacCode: sac || undefined } : {}) }
+      : {};
     await ctx.db.patch(restaurantId, { ...updates, ...gstUpdates });
     return null;
   },

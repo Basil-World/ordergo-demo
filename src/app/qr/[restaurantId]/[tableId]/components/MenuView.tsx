@@ -5,7 +5,6 @@ import {
   Check,
   ChefHat,
   ChevronRight,
-  Home,
   Info,
   Layers,
   LayoutGrid,
@@ -16,13 +15,23 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LOW_STOCK } from "@/../convex/lib/stock";
+import { portionLabels } from "@/../convex/lib/itemOptions";
+import { Id } from "@/../convex/_generated/dataModel";
+import { GuestServiceButton } from "./GuestService";
 import { CartItem, MenuItem, Plate, PublicOffer, QtyStepper, VegMark } from "./shared";
 
-type Category = { _id: string; name: string };
+type Category = { _id: string; name: string; imageUrl?: string };
 
 type Props = {
   restaurant: { name: string; logoUrl?: string };
   tableLabel?: string;
+  restaurantId: Id<"restaurants">;
+  tableId: Id<"tables">;
+  // Guest extras the cafe has switched on.
+  itemOptions: boolean;
+  serviceCalls: boolean;
+  feedback: boolean;
   categories: Category[];
   items: MenuItem[];
   offers: PublicOffer[];
@@ -31,6 +40,8 @@ type Props = {
   totalItems: number;
   format: (n: number) => string;
   onAdd: (item: MenuItem) => void;
+  // Opens the dish's sheet: description, options and quantity.
+  onOpenItem: (item: MenuItem) => void;
   onRemove: (itemId: string, kind?: "item" | "combo") => void;
   onAddCombo: (combo: PublicOffer) => void;
   onToggleOffer: (offerId: string) => void;
@@ -46,6 +57,11 @@ type Props = {
 export function MenuView({
   restaurant,
   tableLabel,
+  restaurantId,
+  tableId,
+  itemOptions,
+  serviceCalls,
+  feedback,
   categories,
   items,
   offers,
@@ -54,6 +70,7 @@ export function MenuView({
   totalItems,
   format,
   onAdd,
+  onOpenItem,
   onRemove,
   onAddCombo,
   onToggleOffer,
@@ -66,12 +83,28 @@ export function MenuView({
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  // Veg / non-veg filter from the capsules above the list.
+  const [diet, setDiet] = useState<"all" | "veg" | "non-veg">("all");
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const openSearch = () => {
+    setSearchOpen(true);
+    // The box is always mounted, so focus it by hand as it slides open.
+    requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
+  };
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    searchRef.current?.blur();
+  };
 
   const query = searchQuery.trim().toLowerCase();
-  const searched = query
-    ? items.filter((i) => i.name.toLowerCase().includes(query) || i.description.toLowerCase().includes(query))
-    : items;
+  const searched = (
+    query
+      ? items.filter((i) => i.name.toLowerCase().includes(query) || i.description.toLowerCase().includes(query))
+      : items
+  ).filter((i) => diet === "all" || i.type === diet);
   const visibleItems = activeCategory === "all" ? searched : searched.filter((i) => i.categoryId === activeCategory);
 
   // Group under category headings in the "All" view.
@@ -82,9 +115,18 @@ export function MenuView({
           .filter((g) => g.items.length > 0)
       : [{ category: categories.find((c) => c._id === activeCategory), items: visibleItems }];
 
+  // The drinks category (named Beverages, Drinks, Juices…) gets a capsule.
+  const drinkCategories = categories.filter((c) =>
+    /beverage|drink|juice|shake|smoothie|mocktail|coffee|\btea\b/i.test(c.name)
+  );
   const featured = items.find((i) => i.isAvailable && i.imageUrl) ?? items.find((i) => i.isAvailable);
+  // An offer carousel or the fallback promo banner sits above the menu.
+  const hasBanner = showPromoBanners && !query && (offers.length > 0 || !!featured);
+  // The category's own picture; otherwise its first dish photo (when the
+  // cafe shows food photos).
   const categoryThumb = (categoryId: string) =>
-    showItemImages ? items.find((i) => i.categoryId === categoryId && i.imageUrl)?.imageUrl : undefined;
+    categories.find((c) => c._id === categoryId)?.imageUrl ??
+    (showItemImages ? items.find((i) => i.categoryId === categoryId && i.imageUrl)?.imageUrl : undefined);
 
   const scrollToList = () => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -114,25 +156,63 @@ export function MenuView({
   };
 
   const renderItem = (item: MenuItem) => {
-    const inCart = cart.find((c) => c.itemId === item._id && (c.kind ?? "item") === "item");
+    // All of the dish's lines (each variant / add-on mix is its own line).
+    const inCartQty = cart
+      .filter((c) => c.itemId === item._id && (c.kind ?? "item") === "item")
+      .reduce((n, c) => n + c.quantity, 0);
+    const customisable =
+      itemOptions && ((item.variants?.length ?? 0) > 0 || (item.addons?.length ?? 0) > 0);
+    const hasVariants = itemOptions && (item.variants?.length ?? 0) > 0;
+    const openable = canOrder && item.isAvailable;
     return (
       <div key={item._id} className={cn("flex items-center gap-3 py-3", !item.isAvailable && "opacity-50")}>
+        {/* Tapping the dish opens its sheet with the description; the list
+            stays short. A view-only menu has no sheet, so it shows it here. */}
+        <button
+          type="button"
+          disabled={!openable}
+          onClick={() => onOpenItem(item)}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
+        >
         {showItemImages && <Plate src={item.imageUrl} alt={item.name} size="sm" />}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <VegMark type={item.type} />
-            <p className="truncate text-sm font-medium text-white">{item.name}</p>
+            <p className="truncate text-sm font-medium text-neutral-900">{item.name}</p>
           </div>
-          {item.description && (
-            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-400">{item.description}</p>
+          {item.description && !openable && (
+            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{item.description}</p>
           )}
-          <p className="mt-1 text-sm font-semibold text-orange-400">{format(item.price)}</p>
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-semibold text-orange-600">
+            {hasVariants ? (
+              // Every portion's price, so guests compare without opening: "H ₹180  F ₹320".
+              portionLabels(item.variants!).map((label, i) => (
+                <span key={item.variants![i].name} title={item.variants![i].name} className="whitespace-nowrap">
+                  {/* An outlined circle for Q/H/F; a pill when the full name shows. */}
+                  <span className="mr-1 inline-flex h-4 min-w-4 -translate-y-px items-center justify-center rounded-full border border-neutral-900 px-1 align-middle text-[10px] font-medium leading-none text-neutral-900">
+                    {label}
+                  </span>
+                  {format(item.variants![i].price)}
+                </span>
+              ))
+            ) : (
+              <span>
+                {format(item.price)}
+                {/* Add-ons can raise the price: "₹60 onwards". */}
+                {customisable && <span className="ml-1 text-xs font-normal text-neutral-500">onwards</span>}
+              </span>
+            )}
+            {item.isAvailable && item.stockLeft !== undefined && item.stockLeft <= LOW_STOCK && (
+              <span className="text-xs font-medium text-amber-700">Only {item.stockLeft} left</span>
+            )}
+          </p>
         </div>
+        </button>
         {!item.isAvailable ? (
-          <span className="shrink-0 text-xs font-medium text-neutral-400">Sold out</span>
-        ) : !canOrder ? null : inCart ? (
+          <span className="shrink-0 text-xs font-medium text-neutral-500">Sold out</span>
+        ) : !canOrder ? null : inCartQty > 0 ? (
           <QtyStepper
-            quantity={inCart.quantity}
+            quantity={inCartQty}
             onDecrease={() => onRemove(item._id, "item")}
             onIncrease={() => onAdd(item)}
           />
@@ -153,8 +233,8 @@ export function MenuView({
   return (
     <div className="pb-32">
       {/* Top bar */}
-      <header className="flex items-center justify-between gap-3 px-5 pt-6">
-        <div className="flex min-w-0 items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1.5 pl-1.5 pr-4">
+      <header className="flex items-center justify-between gap-3 border-b border-neutral-100 bg-white px-5 pb-4 pt-6">
+        <div className="flex min-w-0 items-center gap-2">
           {restaurant.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={restaurant.logoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
@@ -164,38 +244,93 @@ export function MenuView({
             </span>
           )}
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold text-white">{restaurant.name}</p>
-            {tableLabel && <p className="truncate text-[11px] text-neutral-400">{tableLabel}</p>}
+            <p className="truncate text-sm font-semibold text-neutral-900">{restaurant.name}</p>
+            {tableLabel && <p className="truncate text-[11px] text-neutral-500">{tableLabel}</p>}
           </div>
         </div>
+        <div className="flex shrink-0 items-center gap-2">
+        <GuestServiceButton
+          restaurantId={restaurantId}
+          tableId={tableId}
+          serviceCalls={serviceCalls}
+          feedback={feedback}
+        />
         <button
           type="button"
-          onClick={() => {
-            setSearchOpen((o) => !o);
-            if (searchOpen) setSearchQuery("");
-          }}
-          aria-label={searchOpen ? "Close search" : "Search menu"}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white"
+          onClick={onOpenInfo}
+          aria-label="About"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-neutral-200 bg-neutral-100 text-neutral-900"
         >
-          {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
+          <Info className="h-4 w-4" />
         </button>
+        <button
+          type="button"
+          onClick={() => (searchOpen ? closeSearch() : openSearch())}
+          aria-label={searchOpen ? "Close search" : "Search menu"}
+          aria-expanded={searchOpen}
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors duration-200",
+            searchOpen
+              ? "border-orange-500 bg-orange-50 text-orange-600"
+              : "border-neutral-200 bg-neutral-100 text-neutral-900"
+          )}
+        >
+          {/* The magnifier turns into a cross: one spins out as the other spins in. */}
+          <span className="relative h-4 w-4">
+            <Search
+              className={cn(
+                "absolute inset-0 h-4 w-4 transition-all duration-200 ease-out motion-reduce:transition-none",
+                searchOpen ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"
+              )}
+            />
+            <X
+              className={cn(
+                "absolute inset-0 h-4 w-4 transition-all duration-200 ease-out motion-reduce:transition-none",
+                searchOpen ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0"
+              )}
+            />
+          </span>
+        </button>
+        </div>
       </header>
 
-      {searchOpen && (
-        <div className="px-5 pt-4">
-          <input
-            autoFocus
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search for food..."
-            className="h-11 w-full rounded-full border border-white/10 bg-white/5 px-5 text-sm text-white placeholder:text-neutral-500 outline-none focus:border-orange-500"
-          />
+      {/* Search box: always mounted so it can slide open and closed. The
+          height grows from 0 (grid rows 0fr → 1fr) while the box fades in
+          and drops into place. */}
+      <div
+        inert={!searchOpen}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          searchOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+        )}
+      >
+        <div className="overflow-hidden">
+          <div
+            className={cn(
+              "px-5 pb-0.5 pt-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              searchOpen ? "translate-y-0 scale-100" : "-translate-y-3 scale-[0.97]"
+            )}
+          >
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+              <input
+                ref={searchRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && closeSearch()}
+                placeholder="Search for food..."
+                aria-label="Search the menu"
+                className="h-11 w-full rounded-full border border-neutral-200 bg-white pl-10 pr-5 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-500 outline-none transition-colors focus:border-orange-500 [&::-webkit-search-cancel-button]:hidden"
+              />
+            </div>
+          </div>
         </div>
-      )}
+      </div>
 
       {/* Top bar offers & combos */}
       {showPromoBanners && !query && offers.length > 0 && (
-        <section aria-label="Offers and combos" className="pt-5">
+        <section aria-label="Offers and combos" className="relative z-10 pt-5">
           <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 snap-x snap-mandatory">
             {offers.map((offer) => {
               const isCombo = offer.kind === "combo";
@@ -207,26 +342,47 @@ export function MenuView({
                 !isCombo &&
                 (offer.discountType === "percent" || offer.discountType === "fixed") &&
                 (offer.discountValue ?? 0) > 0;
+              // With a photo: a dark thumbnail-style banner, the photo filling
+              // the right and fading into black on the left.
+              const banner = !!offer.imageUrl;
 
               return (
                 <div
                   key={offer._id}
                   className={cn(
-                    "relative flex min-h-36 shrink-0 snap-center items-center overflow-hidden rounded-3xl p-5",
+                    "relative flex shrink-0 snap-center overflow-hidden rounded-3xl p-5",
                     offers.length === 1 ? "w-full" : "w-[86%]",
-                    isCombo
-                      ? "bg-orange-200 text-neutral-900"
-                      : "border border-orange-500/30 bg-white/10 text-white"
+                    banner
+                      ? "aspect-[12/5] items-center bg-neutral-950 py-4 text-white"
+                      : isCombo
+                        ? "min-h-36 items-center bg-orange-600 text-white"
+                        : "min-h-36 items-center border border-orange-200 bg-orange-50 text-neutral-900"
                   )}
                 >
-                  <div className={cn("relative z-10 space-y-2.5", offer.imageUrl ? "max-w-[66%]" : "w-full")}>
+                  {banner && (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={offer.imageUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-y-0 right-0 h-full w-[72%] object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 from-30% via-neutral-950/70 via-55% to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/60 to-transparent to-50%" />
+                    </>
+                  )}
+                  <div className={cn("relative z-10", banner ? "max-w-[62%] space-y-2" : "w-full space-y-2.5")}>
                     <div className="flex items-center gap-1.5">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                          isCombo
-                            ? "bg-neutral-900 text-orange-300"
-                            : "bg-orange-500 text-white"
+                          banner
+                            ? "bg-orange-500 text-white"
+                            : isCombo
+                              ? "bg-white text-orange-700"
+                              : "bg-orange-500 text-white"
                         )}
                       >
                         {isCombo ? (
@@ -239,22 +395,22 @@ export function MenuView({
                         {renderOfferLabel(offer)}
                       </span>
                       {!isCombo && offer.minOrderAmount ? (
-                        <span className="text-[11px] text-neutral-300">
+                        <span className={cn("text-[11px]", banner ? "text-white/70" : "text-neutral-600")}>
                           Min {format(offer.minOrderAmount)}
                         </span>
                       ) : null}
                     </div>
 
                     <div>
-                      <h2 className="text-lg font-bold leading-snug">{offer.title}</h2>
+                      <h2 className={cn("font-bold leading-snug", "text-lg")}>{offer.title}</h2>
                       {isCombo && offer.comboItems.length > 0 ? (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-neutral-700">
+                        <p className={cn("mt-0.5 line-clamp-2 text-xs", banner ? "text-white/75" : "text-orange-100")}>
                           {offer.comboItems
                             .map((i) => (i.quantity > 1 ? `${i.quantity}× ${i.name}` : i.name))
                             .join(" + ")}
                         </p>
                       ) : offer.description ? (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-neutral-300">
+                        <p className={cn("mt-0.5 line-clamp-2 text-xs", banner ? "text-white/75" : "text-neutral-600")}>
                           {offer.description}
                         </p>
                       ) : null}
@@ -268,13 +424,13 @@ export function MenuView({
                               {format(offer.comboPrice)}
                             </span>
                             {offer.originalPrice > offer.comboPrice && (
-                              <span className="text-xs text-neutral-600 line-through tabular-nums">
+                              <span className={cn("text-xs line-through tabular-nums", banner ? "text-white/60" : "text-orange-200")}>
                                 {format(offer.originalPrice)}
                               </span>
                             )}
                           </div>
                           {!offer.allItemsAvailable ? (
-                            <span className="rounded-full bg-neutral-900/10 px-3 py-1 text-xs font-medium text-neutral-700">
+                            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-medium text-white">
                               Unavailable
                             </span>
                           ) : !canOrder ? null : comboInCart ? (
@@ -288,7 +444,10 @@ export function MenuView({
                             <button
                               type="button"
                               onClick={() => onAddCombo(offer)}
-                              className="flex h-8 items-center gap-1 rounded-full bg-neutral-900 px-3.5 text-xs font-semibold text-white transition-transform active:scale-95"
+                              className={cn(
+                                "flex h-8 items-center gap-1 rounded-full px-3.5 text-xs font-semibold text-white transition-transform active:scale-95",
+                                banner ? "bg-orange-500 shadow-lg shadow-orange-500/30" : "bg-neutral-900"
+                              )}
                             >
                               <Plus className="h-3.5 w-3.5" />
                               Add Combo
@@ -313,7 +472,7 @@ export function MenuView({
                         <button
                           type="button"
                           onClick={scrollToList}
-                          className="flex h-8 items-center gap-1 rounded-full bg-white/15 px-3.5 text-xs font-semibold text-white"
+                          className="flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-xs font-semibold text-neutral-900 ring-1 ring-orange-200"
                         >
                           Explore Menu
                           <ChevronRight className="h-3.5 w-3.5" />
@@ -322,16 +481,6 @@ export function MenuView({
                     </div>
                   </div>
 
-                  {offer.imageUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={offer.imageUrl}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="absolute -right-6 top-1/2 h-32 w-32 -translate-y-1/2 rotate-12 rounded-full object-cover shadow-2xl shadow-black/40"
-                    />
-                  )}
                 </div>
               );
             })}
@@ -341,7 +490,7 @@ export function MenuView({
 
       {/* Fallback promo banner when no active offers/combos */}
       {showPromoBanners && !query && offers.length === 0 && featured && (
-        <section className="px-5 pt-5">
+        <section className="relative z-10 px-5 pt-5">
           <div className="relative flex min-h-36 items-center overflow-hidden rounded-3xl bg-orange-200 p-5">
             <div className="relative z-10 max-w-[60%] space-y-4">
               <h2 className="text-xl font-bold leading-tight text-neutral-900">
@@ -371,14 +520,25 @@ export function MenuView({
       )}
 
       {/* Categories on a vertical rail at the left edge, items beside it */}
-      <div className="mt-5 flex items-start gap-3 pl-2 pr-5">
+      <div className="mt-5 flex gap-3 pr-5">
+        {/* A white panel with a shadow on its right edge, running the full
+            length of the list, so the rail reads apart from the dishes. */}
+        {/* With a banner above, the panel's top tucks just under the banner's
+            bottom edge; with none it starts on its own with a rounded corner. */}
+        <aside
+          className={cn(
+            "relative w-[4.75rem] shrink-0 rounded-r-3xl bg-white pl-1",
+            hasBanner && "-mt-10 pt-10",
+            "shadow-[6px_0_16px_-6px_rgba(0,0,0,0.16)]"
+          )}
+        >
         <nav
           aria-label="Menu categories"
-          className="no-scrollbar sticky top-2 flex max-h-[calc(100dvh-6.5rem)] w-[4.5rem] shrink-0 flex-col gap-1.5 overflow-y-auto pb-2"
+          className="no-scrollbar sticky top-2 flex max-h-[calc(100dvh-6.5rem)] w-[4.5rem] shrink-0 flex-col gap-1.5 overflow-y-auto py-2"
         >
-          {[{ _id: "all", name: "All" }, ...categories].map((c) => {
-            const isAll = c._id === "all";
-            const thumb = isAll ? undefined : categoryThumb(c._id);
+          {/* "All" lives in the capsule row above the dishes. */}
+          {categories.map((c) => {
+            const thumb = categoryThumb(c._id);
             const active = activeCategory === c._id;
             return (
               <button
@@ -387,18 +547,37 @@ export function MenuView({
                 onClick={() => selectCategory(c._id)}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 text-center text-[11px] font-medium leading-tight transition-colors",
-                  active ? "bg-orange-500 text-white" : "text-neutral-400 hover:bg-white/5"
+                  "flex w-full flex-col items-center gap-1 px-1 py-1.5 text-center leading-tight transition-colors",
+                  active ? "text-[12px] font-semibold text-orange-600" : "text-[11px] font-medium text-neutral-500"
                 )}
               >
-                <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-neutral-900">
+                {/* The chosen category is larger. */}
+                <span
+                  className={cn(
+                    "flex items-center justify-center overflow-hidden bg-white transition-all duration-200",
+                    active ? "rounded-[14px]" : "rounded-[10px]",
+                    active
+                      ? "h-[3.75rem] w-[3.75rem] ring-2 ring-orange-500"
+                      : "h-11 w-11 opacity-90 ring-1 ring-neutral-200"
+                  )}
+                >
                   {thumb ? (
+                    // A category's own picture is shown whole, so a transparent
+                    // cut-out (a glass of juice) floats on the tile; a dish
+                    // photo used as a stand-in fills it.
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                  ) : isAll ? (
-                    <LayoutGrid className="h-4 w-4 text-orange-400" />
+                    <img
+                      src={thumb}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className={cn(
+                        "h-full w-full",
+                        "imageUrl" in c && c.imageUrl ? "object-contain p-1" : "object-cover"
+                      )}
+                    />
                   ) : (
-                    <ChefHat className="h-4 w-4 text-orange-400" />
+                    <ChefHat className="h-4 w-4 text-orange-600" />
                   )}
                 </span>
                 <span className="line-clamp-2 w-full break-words">{c.name}</span>
@@ -406,9 +585,71 @@ export function MenuView({
             );
           })}
         </nav>
+        </aside>
 
         {/* Items */}
         <div ref={listRef} className="min-w-0 flex-1 scroll-mt-4">
+          {/* Quick filters: small capsules that scroll sideways. All clears
+              every filter; Veg and Non-veg narrow every category; Beverages
+              picks the drinks category, the same as the rail. */}
+          <div className="no-scrollbar -mr-5 mb-3 flex gap-2 overflow-x-auto pr-5" role="group" aria-label="Filters">
+            <button
+              type="button"
+              aria-pressed={activeCategory === "all" && diet === "all"}
+              onClick={() => {
+                setDiet("all");
+                selectCategory("all");
+              }}
+              className={cn(
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
+                activeCategory === "all" && diet === "all"
+                  ? "border-orange-500 bg-orange-50 text-orange-700"
+                  : "border-neutral-200 bg-white text-neutral-700"
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+              All
+            </button>
+            {(["veg", "non-veg"] as const).map((t) => {
+              const on = diet === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setDiet(on ? "all" : t)}
+                  className={cn(
+                    "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
+                    on
+                      ? t === "veg"
+                        ? "border-green-600 bg-green-50 text-green-700"
+                        : "border-red-500 bg-red-50 text-red-700"
+                      : "border-neutral-200 bg-white text-neutral-700"
+                  )}
+                >
+                  <VegMark type={t} />
+                  {t === "veg" ? "Veg" : "Non-veg"}
+                </button>
+              );
+            })}
+            {drinkCategories.map((c) => {
+              const on = activeCategory === c._id;
+              return (
+                <button
+                  key={c._id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => selectCategory(on ? "all" : c._id)}
+                  className={cn(
+                    "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
+                    on ? "border-orange-500 bg-orange-50 text-orange-700" : "border-neutral-200 bg-white text-neutral-700"
+                  )}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
           {groups.length === 0 || groups.every((g) => g.items.length === 0) ? (
             <div className="py-16 text-center text-neutral-500">
               <ChefHat className="mx-auto mb-2 h-10 w-10 opacity-60" />
@@ -422,7 +663,7 @@ export function MenuView({
                     {g.category.name}
                   </h3>
                 )}
-                <div className="divide-y divide-white/5">{g.items.map(renderItem)}</div>
+                <div className="divide-y divide-neutral-100">{g.items.map(renderItem)}</div>
               </section>
             ))
           )}
@@ -431,42 +672,24 @@ export function MenuView({
 
       {/* Bottom nav */}
       <div className="fixed inset-x-0 bottom-0 z-40">
-        <div className="mx-auto flex max-w-md items-center justify-between border-t border-white/10 bg-neutral-950/95 px-8 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            aria-label="Back to top"
-            className="flex flex-col items-center gap-1 text-white"
-          >
-            <Home className="h-5 w-5" />
-            <span className="h-1 w-1 rounded-full bg-white" />
-          </button>
-
+        <div className="mx-auto flex max-w-md items-center justify-center border-t border-neutral-200 bg-white/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
           {canOrder ? (
+            // Yellow so guests see this is where they place the order.
             <button
               type="button"
               onClick={onOpenOrder}
-              className="relative flex h-12 items-center gap-2 rounded-full bg-orange-500 px-7 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 transition-transform active:scale-95"
+              className="relative flex h-11 w-full max-w-xs items-center justify-center gap-2.5 rounded-full bg-yellow-400 px-8 text-[15px] font-semibold text-neutral-900 shadow-lg shadow-yellow-500/40 transition-transform hover:bg-yellow-300 active:scale-95"
             >
-              My Order
+              Give Order
               {totalItems > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-xs font-bold text-orange-600">
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-neutral-900 px-1.5 text-sm font-bold text-yellow-300">
                   {totalItems}
                 </span>
               )}
             </button>
           ) : (
-            <p className="text-center text-xs text-neutral-400">Ask our staff to take your order</p>
+            <p className="py-2 text-center text-xs text-neutral-500">Ask our staff to take your order</p>
           )}
-
-          <button
-            type="button"
-            onClick={onOpenInfo}
-            aria-label="About"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 text-neutral-300"
-          >
-            <Info className="h-4 w-4" />
-          </button>
         </div>
       </div>
     </div>

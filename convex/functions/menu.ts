@@ -1,7 +1,113 @@
-import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { ConvexError, v } from "convex/values";
+import { mutation, query, QueryCtx } from "../_generated/server";
+import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability } from "./permissions";
 import { requireCategoryInShop, requireItemInShop } from "../lib/ownership";
+import { menuItemStockFields, stockLeft, validStockCount } from "../lib/stock";
+import { shopToday } from "./stock";
+import { ItemOption, menuItemOptionFields, normalizeOptions, optionValidator } from "../lib/itemOptions";
+
+// Variants and add-ons as sent by the item form. An empty list removes them;
+// left out keeps the current ones.
+const optionArgs = {
+  variants: v.optional(v.array(optionValidator)),
+  addons: v.optional(v.array(optionValidator)),
+};
+
+// HSN/SAC codes are 4-8 digits.
+function cleanHsn(code: string | undefined) {
+  const c = code?.replace(/\s+/g, "");
+  if (!c) return undefined;
+  if (!/^\d{4,8}$/.test(c)) throw new ConvexError("HSN code should be 4 to 8 digits");
+  return c;
+}
+
+function optionsPatch(args: { variants?: ItemOption[]; addons?: ItemOption[] }) {
+  const patch: { variants?: ItemOption[] | undefined; addons?: ItemOption[] | undefined } = {};
+  for (const [key, what] of [
+    ["variants", "variant"],
+    ["addons", "add-on"],
+  ] as const) {
+    const list = args[key];
+    if (list === undefined) continue;
+    const { options, error } = normalizeOptions(list, what);
+    if (error) throw new ConvexError(error);
+    if (key === "variants" && options.length === 1) {
+      throw new ConvexError("Add at least two variants (like Half and Full), or none");
+    }
+    patch[key] = options.length > 0 ? options : undefined;
+  }
+  return patch;
+}
+
+// Limited or unlimited stock, as sent by the item form. `dailyStock: null`
+// turns the daily refill off.
+const stockArgs = {
+  stockLimited: v.optional(v.boolean()),
+  stockQty: v.optional(v.number()),
+  dailyStock: v.optional(v.union(v.number(), v.null())),
+};
+
+// The stock fields to save for an item form's stock settings.
+function stockPatch(
+  args: { stockLimited?: boolean; stockQty?: number; dailyStock?: number | null },
+  today: string
+): Partial<Doc<"menuItems">> {
+  if (args.stockLimited === undefined) return {};
+  if (!args.stockLimited) return { stockLimited: false };
+  const qty = args.stockQty ?? 0;
+  if (!validStockCount(qty)) throw new ConvexError("Enter a whole number of 0 or more for the stock");
+  if (args.dailyStock !== undefined && args.dailyStock !== null && !validStockCount(args.dailyStock)) {
+    throw new ConvexError("Enter a whole number of 0 or more for the daily stock");
+  }
+  return {
+    stockLimited: true,
+    stockQty: qty,
+    stockDay: today,
+    dailyStock: args.dailyStock ?? undefined,
+  };
+}
+
+const categoryValidator = v.object({
+  _id: v.id("menuCategories"),
+  _creationTime: v.number(),
+  name: v.string(),
+  restaurantId: v.id("restaurants"),
+  order: v.number(),
+  imageStorageId: v.optional(v.id("_storage")),
+  imageUrl: v.optional(v.string()),
+});
+
+// Categories with their picture's URL resolved.
+async function withCategoryImages(ctx: QueryCtx, categories: Doc<"menuCategories">[]) {
+  return await Promise.all(
+    categories.map(async (c) => ({
+      ...c,
+      imageUrl: c.imageStorageId ? ((await ctx.storage.getUrl(c.imageStorageId)) ?? undefined) : undefined,
+    }))
+  );
+}
+
+// What every menu item list returns: the item, plus how many are left today
+// (unset = unlimited) and whether it is sold out.
+const menuItemValidator = v.object({
+  _id: v.id("menuItems"),
+  _creationTime: v.number(),
+  name: v.string(),
+  description: v.string(),
+  price: v.number(),
+  categoryId: v.id("menuCategories"),
+  restaurantId: v.id("restaurants"),
+  imageUrl: v.optional(v.string()),
+  imageStorageId: v.optional(v.id("_storage")),
+  isAvailable: v.boolean(),
+  type: v.union(v.literal("veg"), v.literal("non-veg")),
+  ...menuItemStockFields,
+  ...menuItemOptionFields,
+  hsnCode: v.optional(v.string()),
+  stockLeft: v.optional(v.number()),
+  soldOut: v.boolean(),
+});
 
 // Categories
 export const createCategory = mutation({
@@ -9,34 +115,32 @@ export const createCategory = mutation({
     restaurantId: v.id("restaurants"),
     name: v.string(),
     order: v.number(),
+    imageStorageId: v.optional(v.id("_storage")),
   },
   returns: v.id("menuCategories"),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
+    const name = args.name.trim();
+    if (!name) throw new ConvexError("Enter a category name");
     return await ctx.db.insert("menuCategories", {
-      name: args.name,
+      name,
       restaurantId: args.restaurantId,
       order: args.order,
+      imageStorageId: args.imageStorageId,
     });
   },
 });
 
 export const listCategories = query({
   args: { restaurantId: v.id("restaurants") },
-  returns: v.array(v.object({
-    _id: v.id("menuCategories"),
-    _creationTime: v.number(),
-    name: v.string(),
-    restaurantId: v.id("restaurants"),
-    order: v.number(),
-  })),
+  returns: v.array(categoryValidator),
   handler: async (ctx, args) => {
-    // Public read allowed for menu? Or at least check nothing? 
-    // Usually public can read menu.
-    return await ctx.db
+    // Public: the customer menu reads it.
+    const categories = await ctx.db
       .query("menuCategories")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
       .collect();
+    return await withCategoryImages(ctx, categories);
   },
 });
 
@@ -45,12 +149,24 @@ export const updateCategory = mutation({
     restaurantId: v.id("restaurants"),
     categoryId: v.id("menuCategories"),
     name: v.string(),
+    // A new picture, or null to remove it. Left out: keep the current one.
+    imageStorageId: v.optional(v.union(v.id("_storage"), v.null())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
-    await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
-    await ctx.db.patch(args.categoryId, { name: args.name });
+    const category = await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
+    const name = args.name.trim();
+    if (!name) throw new ConvexError("Enter a category name");
+    const patch: { name: string; imageStorageId?: Id<"_storage"> } = { name };
+    if (args.imageStorageId !== undefined) {
+      // The old picture is no longer used once it is replaced or removed.
+      if (category.imageStorageId && category.imageStorageId !== args.imageStorageId) {
+        await ctx.storage.delete(category.imageStorageId);
+      }
+      patch.imageStorageId = args.imageStorageId ?? undefined;
+    }
+    await ctx.db.patch(args.categoryId, patch);
   },
 });
 
@@ -62,7 +178,8 @@ export const deleteCategory = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
-    await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
+    const category = await requireCategoryInShop(ctx, args.restaurantId, args.categoryId);
+    if (category.imageStorageId) await ctx.storage.delete(category.imageStorageId);
 
     // Delete all items in this category first
     const items = await ctx.db
@@ -94,6 +211,9 @@ export const createItem = mutation({
     isAvailable: v.boolean(),
     imageUrl: v.optional(v.string()),
     imageStorageId: v.optional(v.id("_storage")),
+    ...stockArgs,
+    ...optionArgs,
+    hsnCode: v.optional(v.string()),
   },
   returns: v.id("menuItems"),
   handler: async (ctx, args) => {
@@ -109,6 +229,9 @@ export const createItem = mutation({
       isAvailable: args.isAvailable,
       imageUrl: args.imageUrl,
       imageStorageId: args.imageStorageId,
+      ...stockPatch(args, await shopToday(ctx, args.restaurantId)),
+      ...optionsPatch(args),
+      hsnCode: cleanHsn(args.hsnCode),
     });
   },
 });
@@ -125,12 +248,16 @@ export const updateItem = mutation({
     imageUrl: v.optional(v.string()),
     imageStorageId: v.optional(v.id("_storage")),
     type: v.optional(v.union(v.literal("veg"), v.literal("non-veg"))),
+    ...stockArgs,
+    ...optionArgs,
+    // Empty string removes it.
+    hsnCode: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireCapability(ctx, args.restaurantId, "menu");
 
-    const { itemId, restaurantId, ...updates } = args;
+    const { itemId, restaurantId, stockLimited, stockQty, dailyStock, variants, addons, hsnCode, ...updates } = args;
 
     const existingItem = await requireItemInShop(ctx, restaurantId, itemId);
 
@@ -138,7 +265,12 @@ export const updateItem = mutation({
       await ctx.storage.delete(existingItem.imageStorageId);
     }
 
-    await ctx.db.patch(itemId, updates);
+    await ctx.db.patch(itemId, {
+      ...updates,
+      ...stockPatch({ stockLimited, stockQty, dailyStock }, await shopToday(ctx, restaurantId)),
+      ...optionsPatch({ variants, addons }),
+      ...(hsnCode !== undefined ? { hsnCode: cleanHsn(hsnCode) } : {}),
+    });
   },
 });
 
@@ -178,31 +310,31 @@ export const deleteItem = mutation({
   },
 });
 
+// An item as the menu lists return it: image URL resolved, plus how many
+// are left today (unset = unlimited) and whether it is sold out.
+async function withStock(ctx: QueryCtx, items: Doc<"menuItems">[], today: string) {
+  return await Promise.all(
+    items.map(async (item) => {
+      const left = stockLeft(item, today);
+      return {
+        ...item,
+        imageUrl: item.imageStorageId ? (await ctx.storage.getUrl(item.imageStorageId)) ?? undefined : item.imageUrl,
+        stockLeft: left ?? undefined,
+        soldOut: left !== null && left <= 0,
+      };
+    })
+  );
+}
+
 export const listItems = query({
   args: { restaurantId: v.id("restaurants") },
-  returns: v.array(v.object({
-    _id: v.id("menuItems"),
-    _creationTime: v.number(),
-    name: v.string(),
-    description: v.string(),
-    price: v.number(),
-    categoryId: v.id("menuCategories"),
-    restaurantId: v.id("restaurants"),
-    imageUrl: v.optional(v.string()),
-    imageStorageId: v.optional(v.id("_storage")),
-    isAvailable: v.boolean(),
-    type: v.union(v.literal("veg"), v.literal("non-veg")),
-  })),
+  returns: v.array(menuItemValidator),
   handler: async (ctx, args) => {
     const items = await ctx.db
       .query("menuItems")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
       .collect();
-
-    return await Promise.all(items.map(async (item) => ({
-      ...item,
-      imageUrl: item.imageStorageId ? (await ctx.storage.getUrl(item.imageStorageId)) ?? undefined : item.imageUrl,
-    })));
+    return await withStock(ctx, items, await shopToday(ctx, args.restaurantId));
   },
 });
 
@@ -210,26 +342,8 @@ export const listItems = query({
 export const getFullMenu = query({
   args: { restaurantId: v.id("restaurants") },
   returns: v.object({
-    categories: v.array(v.object({
-      _id: v.id("menuCategories"),
-      _creationTime: v.number(),
-      name: v.string(),
-      restaurantId: v.id("restaurants"),
-      order: v.number(),
-    })),
-    items: v.array(v.object({
-      _id: v.id("menuItems"),
-      _creationTime: v.number(),
-      name: v.string(),
-      description: v.string(),
-      price: v.number(),
-      categoryId: v.id("menuCategories"),
-      restaurantId: v.id("restaurants"),
-      imageUrl: v.optional(v.string()),
-      imageStorageId: v.optional(v.id("_storage")),
-      isAvailable: v.boolean(),
-      type: v.union(v.literal("veg"), v.literal("non-veg")),
-    })),
+    categories: v.array(categoryValidator),
+    items: v.array(menuItemValidator),
   }),
   handler: async (ctx, args) => {
     const categories = await ctx.db
@@ -242,14 +356,12 @@ export const getFullMenu = query({
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
       .collect();
 
-    const itemsWithUrls = await Promise.all(items.map(async (item) => ({
-      ...item,
-      imageUrl: item.imageStorageId ? (await ctx.storage.getUrl(item.imageStorageId)) ?? undefined : item.imageUrl,
-    })));
-
     // Sort categories by order
     categories.sort((a, b) => a.order - b.order);
 
-    return { categories, items: itemsWithUrls };
+    return {
+      categories: await withCategoryImages(ctx, categories),
+      items: await withStock(ctx, items, await shopToday(ctx, args.restaurantId)),
+    };
   },
 });

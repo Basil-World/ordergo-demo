@@ -1,7 +1,61 @@
 "use client";
 
-import { ChevronLeft, Loader2, ShoppingBag, ShoppingCart, Tag, User, X } from "lucide-react";
+import { useState } from "react";
+import { ChevronLeft, Loader2, MessageSquarePlus, ShoppingBag, ShoppingCart, Tag, User, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { MAX_NOTE, NOTE_SUGGESTIONS } from "@/../convex/lib/itemOptions";
 import { CartItem, MenuItem, Plate, PublicOffer, QtyStepper } from "./shared";
+
+// Special instructions for one cart line: quick picks plus free text.
+function LineNote({ note = "", onChange }: { note?: string; onChange: (note: string) => void }) {
+  const [open, setOpen] = useState(note !== "");
+  const parts = note.split(",").map((p) => p.trim()).filter(Boolean);
+  const toggle = (s: string) =>
+    onChange((parts.includes(s) ? parts.filter((p) => p !== s) : [...parts, s]).join(", ").slice(0, MAX_NOTE));
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-1.5 flex items-center gap-1 text-xs font-medium text-orange-500"
+      >
+        <MessageSquarePlus className="h-3.5 w-3.5" />
+        Add cooking instructions
+      </button>
+    );
+  }
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {NOTE_SUGGESTIONS.map((s) => {
+          const active = parts.includes(s);
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={active}
+              onClick={() => toggle(s)}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                active ? "border-orange-500 bg-orange-500 text-white" : "border-neutral-200 text-neutral-600"
+              )}
+            >
+              {s}
+            </button>
+          );
+        })}
+      </div>
+      <input
+        value={note}
+        onChange={(e) => onChange(e.target.value.slice(0, MAX_NOTE))}
+        placeholder="Or type your own, e.g. no coriander"
+        aria-label="Cooking instructions"
+        className="h-9 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-xs outline-none placeholder:text-neutral-500 focus:border-orange-400"
+      />
+    </div>
+  );
+}
 
 type Props = {
   // Dish photos are a per-cafe option set by the super admin.
@@ -16,8 +70,11 @@ type Props = {
   format: (n: number) => string;
   customerName: string;
   onCustomerNameChange: (name: string) => void;
-  onAdd: (item: CartItem) => void;
-  onRemove: (itemId: string, kind?: "item" | "combo") => void;
+  // Special instructions per dish (cafe feature).
+  notesEnabled?: boolean;
+  onIncrease: (line: CartItem) => void;
+  onDecrease: (key: string) => void;
+  onNoteChange: (key: string, note: string) => void;
   onSelectOffer: (offerId: string | null) => void;
   onBack: () => void;
   onPlaceOrder: () => void;
@@ -35,8 +92,10 @@ export function OrderView({
   format,
   customerName,
   onCustomerNameChange,
-  onAdd,
-  onRemove,
+  notesEnabled = false,
+  onIncrease,
+  onDecrease,
+  onNoteChange,
   onSelectOffer,
   onBack,
   onPlaceOrder,
@@ -61,7 +120,7 @@ export function OrderView({
   return (
     <div className="flex min-h-dvh flex-col p-3">
       {/* White sheet */}
-      <div className="flex flex-1 flex-col rounded-[2rem] bg-white px-5 pb-5 pt-5 text-neutral-900">
+      <div className="flex flex-1 flex-col rounded-[2rem] bg-white px-5 pb-5 pt-5 text-neutral-900 ring-1 ring-neutral-200">
         <header className="relative flex items-center justify-center py-1">
           <button
             type="button"
@@ -95,18 +154,25 @@ export function OrderView({
           <>
             <ul className="mt-6 space-y-5">
               {cart.map((item) => (
-                <li key={`${item.kind ?? "item"}-${item.itemId}`} className="flex items-center gap-4">
+                <li key={item.key} className="flex items-start gap-4">
                   {showImages && <Plate src={imageOf(item)} alt={item.name} />}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{item.name}</p>
-                    <p className="mt-0.5 text-sm font-semibold text-orange-500">{format(item.price)}</p>
+                    <div className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium leading-snug">{item.name}</p>
+                        <p className="mt-0.5 text-sm font-semibold text-orange-500">{format(item.price)}</p>
+                      </div>
+                      <QtyStepper
+                        tone="light"
+                        quantity={item.quantity}
+                        onDecrease={() => onDecrease(item.key)}
+                        onIncrease={() => onIncrease(item)}
+                      />
+                    </div>
+                    {notesEnabled && (item.kind ?? "item") === "item" && (
+                      <LineNote note={item.note} onChange={(note) => onNoteChange(item.key, note)} />
+                    )}
                   </div>
-                  <QtyStepper
-                    tone="light"
-                    quantity={item.quantity}
-                    onDecrease={() => onRemove(item.itemId, item.kind ?? "item")}
-                    onIncrease={() => onAdd(item)}
-                  />
                 </li>
               ))}
             </ul>
@@ -176,7 +242,7 @@ export function OrderView({
                   onChange={(e) => onCustomerNameChange(e.target.value)}
                   placeholder="Your name (optional)"
                   maxLength={40}
-                  className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-neutral-400"
+                  className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-neutral-500"
                 />
               </label>
             </div>
@@ -189,12 +255,12 @@ export function OrderView({
         <div className="flex items-center justify-between gap-4 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5">
           <div className="leading-tight">
             <div className="flex items-baseline gap-2">
-              <p className="text-2xl font-bold text-white tabular-nums">{format(totalAmount)}</p>
+              <p className="text-2xl font-bold text-neutral-900 tabular-nums">{format(totalAmount)}</p>
               {offerDiscount > 0 && (
-                <p className="text-xs text-neutral-400 line-through tabular-nums">{format(subtotal)}</p>
+                <p className="text-xs text-neutral-500 line-through tabular-nums">{format(subtotal)}</p>
               )}
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               {offerDiscount > 0 ? `Saved ${format(offerDiscount)}` : "Total"}
             </p>
           </div>
@@ -202,7 +268,7 @@ export function OrderView({
             type="button"
             onClick={onPlaceOrder}
             disabled={placing}
-            className="flex h-14 min-w-40 items-center justify-center gap-2 rounded-full bg-orange-500 px-8 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 transition-transform active:scale-95 disabled:opacity-70"
+            className="flex h-14 min-w-40 items-center justify-center gap-2 rounded-full bg-yellow-400 px-8 text-sm font-semibold text-neutral-900 shadow-lg shadow-yellow-500/40 transition-transform hover:bg-yellow-300 active:scale-95 disabled:opacity-70"
           >
             {placing && <Loader2 className="h-4 w-4 animate-spin" />}
             {placing ? "Placing..." : "Place Order"}

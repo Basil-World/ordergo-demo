@@ -1,6 +1,6 @@
-# Deploying OrderGo to production
+# Deploying Taalbe to production
 
-OrderGo has two halves that are deployed separately:
+Taalbe has two halves that are deployed separately:
 
 - **Convex** (`convex/`): database, functions, auth. One deployment per environment.
 - **Next.js** (`src/`): the website. Hosted on Vercel (or any Node host).
@@ -50,7 +50,7 @@ npx convex env set --prod SITE_URL https://<your-site>
 npx convex env set --prod BETTER_AUTH_SECRET <new secret>
 npx convex env set --prod AUTH_PROXY_SECRET <openssl rand -hex 24>
 npx convex env set --prod RESEND_API_KEY re_...
-npx convex env set --prod EMAIL_FROM "OrderGo <no-reply@your-domain.com>"
+npx convex env set --prod EMAIL_FROM "Taalbe <no-reply@your-domain.com>"
 # optional
 npx convex env set --prod GOOGLE_CLIENT_ID ...
 npx convex env set --prod GOOGLE_CLIENT_SECRET ...
@@ -94,7 +94,7 @@ npx convex run --prod functions/manage/migrations:migrateToFeatures
 
 ### Features and pricing
 
-- Each cafe's features are ticked by a super admin in the Add / Edit restaurant dialog on `/manage` (presets: Menu only, Billing, Everything). Only ticked features are available to that cafe; removing one hides it but keeps its data.
+- Each cafe's features are ticked by a super admin in the Add / Edit restaurant dialog on `/manage` (plans: Basic, Elite, Business). Only ticked features are available to that cafe; removing one hides it but keeps its data.
 - Prices are set on `/manage` -> **Pricing** (base price plus a monthly price per feature). The dialog shows each cafe's monthly total. Owners see their features on Settings -> Your plan, not the prices.
 
 ### Super admin password

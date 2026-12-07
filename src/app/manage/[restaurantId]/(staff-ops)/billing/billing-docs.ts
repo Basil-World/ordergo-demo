@@ -1,7 +1,7 @@
 // Billing documents: accountant exports (CSV / PDF), shareable text
 // receipts and GST tax invoices. All generated in the browser.
 import { format } from "date-fns";
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/../convex/lib/payments";
+import { DEFAULT_SAC, PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/../convex/lib/payments";
 
 export type BillingOrder = {
   _id: string;
@@ -28,10 +28,11 @@ export type BillingRestaurant = {
   gstEnabled?: boolean;
   gstPercentage?: number;
   gstNumber?: string;
+  sacCode?: string;
   features?: string[];
 };
 
-type Item = { name: string; quantity: number; price: number };
+type Item = { name: string; quantity: number; price: number; hsn?: string };
 
 const gstRate = (r: BillingRestaurant) => (r.gstEnabled ? r.gstPercentage ?? 0 : 0);
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -328,6 +329,7 @@ export async function gstInvoicePdf(
   const cols = [
     { title: "#", x: margin },
     { title: "Item", x: margin + 8 },
+    { title: "HSN/SAC", x: pageW - margin - 88 },
     { title: "Qty", x: pageW - margin - 60, right: true },
     { title: "Rate", x: pageW - margin - 30, right: true },
     { title: "Amount", x: pageW - margin, right: true },
@@ -345,11 +347,13 @@ export async function gstInvoicePdf(
     for (const i of itemsOf(o)) {
       const amount = i.price * i.quantity;
       doc.text(String(n++), cols[0].x, y);
-      doc.text(doc.splitTextToSize(i.name, 100) as string[], cols[1].x, y);
-      doc.text(String(i.quantity), cols[2].x, y, { align: "right" });
-      doc.text(i.price.toFixed(2), cols[3].x, y, { align: "right" });
-      doc.text(amount.toFixed(2), cols[4].x, y, { align: "right" });
-      y += 6;
+      const nameLines = doc.splitTextToSize(i.name, 72) as string[];
+      doc.text(nameLines, cols[1].x, y);
+      doc.text(i.hsn || restaurant.sacCode || DEFAULT_SAC, cols[2].x, y);
+      doc.text(String(i.quantity), cols[3].x, y, { align: "right" });
+      doc.text(i.price.toFixed(2), cols[4].x, y, { align: "right" });
+      doc.text(amount.toFixed(2), cols[5].x, y, { align: "right" });
+      y += 2 + nameLines.length * 4;
     }
     const a = orderAmounts(o, restaurant);
     itemTotal += a.itemTotal;

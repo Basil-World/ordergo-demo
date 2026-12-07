@@ -3,15 +3,23 @@ import { mutation, query, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability, requireFeature } from "./permissions";
 import { featuresOf, hasFeature } from "../lib/features";
+import { isSoldOut } from "../lib/stock";
+import { shopToday } from "./stock";
+import { comboPortion, lineName } from "../lib/itemOptions";
 
 const offerItemInputValidator = v.object({
   itemId: v.id("menuItems"),
   quantity: v.number(),
+  variant: v.optional(v.string()),
 });
+
+type OfferItem = { itemId: Id<"menuItems">; quantity: number; variant?: string };
 
 const comboItemViewValidator = v.object({
   itemId: v.id("menuItems"),
+  // With the portion, e.g. "Alfaham Mandi (Full)".
   name: v.string(),
+  variant: v.optional(v.string()),
   price: v.number(),
   quantity: v.number(),
   isAvailable: v.boolean(),
@@ -51,6 +59,8 @@ async function resolveOfferViews(
     .query("menuItems")
     .withIndex("by_restaurant", (q) => q.eq("restaurantId", restaurantId))
     .collect();
+  // A dish that is sold out (limited stock at 0) makes its combos unavailable too.
+  const today = await shopToday(ctx, restaurantId);
 
   const itemMap = new Map<string, Doc<"menuItems"> & { resolvedImageUrl?: string }>();
   await Promise.all(
@@ -58,7 +68,11 @@ async function resolveOfferViews(
       const resolvedImageUrl = item.imageStorageId
         ? (await ctx.storage.getUrl(item.imageStorageId)) ?? undefined
         : item.imageUrl;
-      itemMap.set(item._id, { ...item, resolvedImageUrl });
+      itemMap.set(item._id, {
+        ...item,
+        isAvailable: item.isAvailable && !isSoldOut(item, today),
+        resolvedImageUrl,
+      });
     })
   );
 
@@ -67,6 +81,7 @@ async function resolveOfferViews(
       const comboItems: {
         itemId: Id<"menuItems">;
         name: string;
+        variant?: string;
         price: number;
         quantity: number;
         isAvailable: boolean;
@@ -82,14 +97,18 @@ async function resolveOfferViews(
           allItemsAvailable = false;
           continue;
         }
-        if (!menuItem.isAvailable) {
+        // A portion the menu no longer has makes the combo unavailable.
+        const portion = comboPortion(menuItem, entry.variant);
+        if (!menuItem.isAvailable || !portion) {
           allItemsAvailable = false;
         }
-        originalPrice += menuItem.price * entry.quantity;
+        const price = portion?.price ?? menuItem.price;
+        originalPrice += price * entry.quantity;
         comboItems.push({
           itemId: menuItem._id,
-          name: menuItem.name,
-          price: menuItem.price,
+          name: lineName(menuItem.name, entry.variant),
+          variant: entry.variant,
+          price,
           quantity: entry.quantity,
           isAvailable: menuItem.isAvailable,
           imageUrl: menuItem.resolvedImageUrl,
@@ -123,7 +142,7 @@ async function validateOfferInput(
   args: {
     kind: "offer" | "combo";
     title: string;
-    items?: { itemId: Id<"menuItems">; quantity: number }[];
+    items?: OfferItem[];
     comboPrice?: number;
     discountType?: "none" | "percent" | "fixed";
     discountValue?: number;
@@ -135,9 +154,10 @@ async function validateOfferInput(
     throw new ConvexError("Title must be at least 2 characters");
   }
 
-  const normalizedItems: { itemId: Id<"menuItems">; quantity: number }[] = [];
+  const normalizedItems: OfferItem[] = [];
   if (args.items && args.items.length > 0) {
-    const merged = new Map<Id<"menuItems">, number>();
+    // The same dish and portion added twice is one line.
+    const merged = new Map<string, OfferItem>();
     for (const entry of args.items) {
       if (!Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 99) {
         throw new ConvexError("Item quantity must be between 1 and 99");
@@ -146,11 +166,15 @@ async function validateOfferInput(
       if (!item || item.restaurantId !== restaurantId) {
         throw new ConvexError("Selected menu item does not belong to this restaurant");
       }
-      merged.set(entry.itemId, (merged.get(entry.itemId) ?? 0) + entry.quantity);
+      const variant = entry.variant?.trim() || undefined;
+      if (!comboPortion(item, variant)) {
+        throw new ConvexError(`${item.name} has no "${variant}" portion`);
+      }
+      const key = `${entry.itemId}|${variant ?? ""}`;
+      const prev = merged.get(key);
+      merged.set(key, { itemId: entry.itemId, quantity: (prev?.quantity ?? 0) + entry.quantity, variant });
     }
-    for (const [itemId, quantity] of merged) {
-      normalizedItems.push({ itemId, quantity });
-    }
+    normalizedItems.push(...merged.values());
   }
 
   if (args.kind === "combo") {

@@ -11,7 +11,7 @@ import {
 } from "../convex/lib/roles";
 
 const CAPABILITIES: Capability[] = [
-  "dashboard", "orders", "kitchen", "billing", "cleaning", "menu", "tables", "staff", "settings",
+  "dashboard", "orders", "kitchen", "billing", "cleaning", "menu", "stock", "tables", "staff", "settings",
 ];
 
 // Expected access per role. Changing a role's powers should mean changing
@@ -19,7 +19,7 @@ const CAPABILITIES: Capability[] = [
 const EXPECTED: Record<Exclude<AccessRole, "super_admin" | "owner">, Capability[]> = {
   manager: CAPABILITIES,
   waiter: ["orders"],
-  kitchen: ["kitchen"],
+  kitchen: ["kitchen", "stock"],
   cashier: ["billing"],
   cleaner: ["cleaning"],
 };

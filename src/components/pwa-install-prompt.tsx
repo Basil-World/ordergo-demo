@@ -65,7 +65,7 @@ export function PWAInstallPrompt() {
         >
           <X className="h-4 w-4" />
         </button>
-        <h3 className="font-semibold mb-2">Install OrderGo</h3>
+        <h3 className="font-semibold mb-2">Install Taalbe</h3>
         <p className="text-sm text-muted-foreground mb-3">
           To install this app on your iOS device:
         </p>
@@ -87,9 +87,9 @@ export function PWAInstallPrompt() {
         >
           <X className="h-4 w-4" />
         </button>
-        <h3 className="font-semibold mb-2">Install OrderGo</h3>
+        <h3 className="font-semibold mb-2">Install Taalbe</h3>
         <p className="text-sm text-muted-foreground mb-3">
-          Install OrderGo on your device for quick access and a better experience.
+          Install Taalbe on your device for quick access and a better experience.
         </p>
         <Button onClick={handleInstall} className="w-full">
           <Download className="h-4 w-4 mr-2" />

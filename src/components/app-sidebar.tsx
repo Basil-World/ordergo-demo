@@ -7,6 +7,8 @@ import {
   LogOut,
   Settings,
   UtensilsCrossed,
+  Package,
+  Star,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -71,6 +73,18 @@ export function AppSidebar({ restaurantId, ...props }: AppSidebarProps) {
       href: `/manage/${restaurantId}/menu`,
       icon: UtensilsCrossed,
       hidden: !features || !canInShop(role, features, "menu"),
+    },
+    {
+      label: "Stock",
+      href: `/manage/${restaurantId}/stock`,
+      icon: Package,
+      hidden: !features || !canInShop(role, features, "stock"),
+    },
+    {
+      label: "Feedback",
+      href: `/manage/${restaurantId}/feedback`,
+      icon: Star,
+      hidden: !features || !canInShop(role, features, "feedback"),
     },
     {
       label: "Settings",

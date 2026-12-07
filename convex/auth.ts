@@ -31,7 +31,7 @@ if (authProxySecret && !/^[A-Za-z0-9_-]{16,}$/.test(authProxySecret)) {
 }
 const clientIpHeader =
     authProxySecret && /^[A-Za-z0-9_-]{16,}$/.test(authProxySecret)
-        ? `x-ordergo-client-ip-${authProxySecret.toLowerCase()}`
+        ? `x-taalbe-client-ip-${authProxySecret.toLowerCase()}`
         : null;
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
@@ -57,7 +57,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
                             throw new APIError("BAD_REQUEST", {
                                 code: "EMAIL_NOT_INVITED",
                                 message:
-                                    "This email has not been invited to OrderGo. Ask your restaurant owner or manager to add you first.",
+                                    "This email has not been invited to Taalbe. Ask your restaurant owner or manager to add you first.",
                             });
                         }
                         return { data: { ...user, email: user.email.trim().toLowerCase() } };
@@ -82,9 +82,9 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
             sendResetPassword: async ({ user, url }) => {
                 await sendEmail({
                     to: user.email,
-                    subject: "Reset your OrderGo password",
+                    subject: "Reset your Taalbe password",
                     heading: "Reset your password",
-                    body: "Someone asked to reset the password for your OrderGo account. The link works for one hour.",
+                    body: "Someone asked to reset the password for your Taalbe account. The link works for one hour.",
                     actionLabel: "Choose a new password",
                     actionUrl: url,
                 });
@@ -98,9 +98,9 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
             sendVerificationEmail: async ({ user, url }) => {
                 await sendEmail({
                     to: user.email,
-                    subject: "Confirm your email for OrderGo",
+                    subject: "Confirm your email for Taalbe",
                     heading: "Confirm your email",
-                    body: "Confirm this address to finish setting up your OrderGo account.",
+                    body: "Confirm this address to finish setting up your Taalbe account.",
                     actionLabel: "Confirm email",
                     actionUrl: url,
                 });

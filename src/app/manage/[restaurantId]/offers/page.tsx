@@ -47,7 +47,12 @@ type DiscountType = "none" | "percent" | "fixed";
 type ComboEntry = {
   itemId: Id<"menuItems">;
   quantity: number;
+  // Portion (Half/Full) for dishes with variants.
+  variant?: string;
 };
+
+const sameEntry = (a: ComboEntry, b: { itemId: string; variant?: string }) =>
+  a.itemId === b.itemId && (a.variant ?? "") === (b.variant ?? "");
 
 function formatCurrency(amount: number, currency: string) {
   try {
@@ -136,6 +141,7 @@ export default function OffersPage() {
       (offer.items ?? []).map((entry) => ({
         itemId: entry.itemId,
         quantity: entry.quantity,
+        variant: entry.variant,
       }))
     );
     setSelectedAddItemId("");
@@ -156,34 +162,45 @@ export default function OffersPage() {
   const addComboItem = (itemId: string) => {
     if (!itemId) return;
     const typedId = itemId as Id<"menuItems">;
+    // A dish with portions starts on its first one; change it on the row.
+    const added = { itemId: typedId, variant: itemById.get(itemId)?.variants?.[0]?.name };
     setComboItems((prev) => {
-      const existing = prev.find((i) => i.itemId === typedId);
-      if (existing) {
-        return prev.map((i) =>
-          i.itemId === typedId ? { ...i, quantity: i.quantity + 1 } : i
-        );
+      if (prev.some((i) => sameEntry(i, added))) {
+        return prev.map((i) => (sameEntry(i, added) ? { ...i, quantity: i.quantity + 1 } : i));
       }
-      return [...prev, { itemId: typedId, quantity: 1 }];
+      return [...prev, { ...added, quantity: 1 }];
     });
     setSelectedAddItemId("");
   };
 
-  const updateComboQty = (itemId: Id<"menuItems">, delta: number) => {
+  const updateComboQty = (index: number, delta: number) => {
     setComboItems((prev) =>
       prev
-        .map((entry) =>
-          entry.itemId === itemId
-            ? { ...entry, quantity: entry.quantity + delta }
-            : entry
-        )
+        .map((entry, i) => (i === index ? { ...entry, quantity: entry.quantity + delta } : entry))
         .filter((entry) => entry.quantity > 0)
     );
   };
 
-  const comboRegularTotal = comboItems.reduce((sum, entry) => {
+  // Switching a row to a portion another row already has merges the two.
+  const setComboVariant = (index: number, variant: string) => {
+    setComboItems((prev) => {
+      const entry = prev[index];
+      const twin = prev.findIndex((e, i) => i !== index && sameEntry(e, { itemId: entry.itemId, variant }));
+      if (twin === -1) return prev.map((e, i) => (i === index ? { ...e, variant } : e));
+      return prev
+        .map((e, i) => (i === twin ? { ...e, quantity: e.quantity + entry.quantity } : e))
+        .filter((_, i) => i !== index);
+    });
+  };
+
+  // What one of a combo dish costs on the menu, at its chosen portion.
+  const entryPrice = (entry: ComboEntry) => {
     const item = itemById.get(entry.itemId);
-    return sum + (item ? item.price * entry.quantity : 0);
-  }, 0);
+    if (!item) return 0;
+    return item.variants?.find((v) => v.name === entry.variant)?.price ?? item.price;
+  };
+
+  const comboRegularTotal = comboItems.reduce((sum, entry) => sum + entryPrice(entry) * entry.quantity, 0);
 
   const handleSave = async () => {
     if (saving) return;
@@ -602,20 +619,38 @@ export default function OffersPage() {
 
                 {comboItems.length > 0 && (
                   <div className="space-y-2">
-                    {comboItems.map((entry) => {
+                    {comboItems.map((entry, index) => {
                       const item = itemById.get(entry.itemId);
+                      const variants = item?.variants ?? [];
                       return (
                         <div
-                          key={entry.itemId}
+                          key={`${entry.itemId}|${entry.variant ?? ""}`}
                           className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-sm"
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1 space-y-1">
                             <p className="font-medium truncate">
                               {item?.name ?? "Unknown item"}
                             </p>
+                            {variants.length > 0 && (
+                              <Select
+                                value={entry.variant ?? ""}
+                                onValueChange={(v) => setComboVariant(index, v)}
+                              >
+                                <SelectTrigger className="h-7 w-full max-w-[200px] text-xs" aria-label={`Portion of ${item?.name}`}>
+                                  <SelectValue placeholder="Choose portion" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {variants.map((v) => (
+                                    <SelectItem key={v.name} value={v.name}>
+                                      {v.name} ({format(v.price)})
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
                             {item && (
                               <p className="text-xs text-muted-foreground">
-                                {format(item.price)} each
+                                {format(entryPrice(entry))} each
                               </p>
                             )}
                           </div>
@@ -625,7 +660,7 @@ export default function OffersPage() {
                               variant="outline"
                               size="icon"
                               className="h-7 w-7"
-                              onClick={() => updateComboQty(entry.itemId, -1)}
+                              onClick={() => updateComboQty(index, -1)}
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </Button>
@@ -637,7 +672,7 @@ export default function OffersPage() {
                               variant="outline"
                               size="icon"
                               className="h-7 w-7"
-                              onClick={() => updateComboQty(entry.itemId, 1)}
+                              onClick={() => updateComboQty(index, 1)}
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </Button>

@@ -60,7 +60,7 @@ async function setLogin(
     const existingUsername = (found.user as { username?: string | null }).username;
     if (!mayChangeExistingLogin(target.email, target.currentUsername, existingUsername)) {
       throw new ConvexError(
-        "This person already has their own OrderGo account. They can sign in with their email and password."
+        "This person already has their own Taalbe account. They can sign in with their email and password."
       );
     }
   }
