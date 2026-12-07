@@ -1,11 +1,16 @@
 import { ConvexError, v } from "convex/values";
 import { rateLimiter } from "../lib/rateLimits";
 import { orderPaymentFields, paymentMethodValidator } from "../lib/payments";
+import { orderStockFields, statusUsesStock, stockLeft } from "../lib/stock";
+import { adjustStock } from "./stock";
+import { cleanNote, comboPortion, lineName, resolveAddonLine, resolveChoice } from "../lib/itemOptions";
+import { orderMetaFields } from "../lib/orderMeta";
+import { queueKot } from "./kot";
 import { mutation, query, MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability, requireShopMember } from "./permissions";
 import { canSetOrderStatus } from "../lib/roles";
-import { featuresOf, gstEnabledFor, hasFeature } from "../lib/features";
+import { featuresOf, gstEnabledFor, hasFeature, type FeatureKey } from "../lib/features";
 import { addDays, dayKey, restaurantTimeZone, startOfDay } from "../lib/time";
 import { billableOrders, boardOrders, ordersOnBill, ordersPaidBetween, unpaidOrders } from "../lib/orderQueries";
 
@@ -51,11 +56,224 @@ async function flagTableForCleaning(ctx: MutationCtx, tableId: Id<"tables">) {
   await ctx.db.patch(tableId, { cleaningStatus: "needs_cleaning", cleaningUpdatedAt: Date.now() });
 }
 
+// Prices an order from the requested lines (JSON from the client): names
+// and prices come from the menu and combos, never the client. Also checks
+// availability and limited stock. Used by guest (QR) and staff orders.
+async function priceOrder(
+  ctx: MutationCtx,
+  restaurantId: Id<"restaurants">,
+  restaurant: Doc<"restaurants">,
+  features: FeatureKey[],
+  itemsJson: string,
+  // Staff may add notes even when guests cannot.
+  allowNotes = false
+) {
+  const args = { restaurantId };
+  let requested: unknown;
+  try {
+    requested = JSON.parse(itemsJson);
+  } catch {
+    throw new ConvexError("Invalid order items");
+  }
+  if (!Array.isArray(requested) || requested.length === 0 || requested.length > MAX_ORDER_LINES) {
+    throw new ConvexError("Invalid order items");
+  }
+
+  // Dishes the cafe lets guests customise and annotate.
+  const optionsOn = hasFeature(features, "itemOptions");
+  const notesOn = allowNotes || hasFeature(features, "itemNotes");
+
+  type Requested = { itemId: string; quantity: number; variant?: unknown; addons?: unknown; note?: string };
+  const itemLines: Requested[] = [];
+  // Add-ons ordered without their dish: { itemId, addon, quantity }.
+  const addonLines: { itemId: string; addon: unknown; quantity: number }[] = [];
+  const perItem = new Map<string, number>();
+  const perAddon = new Map<string, number>();
+  const comboQuantities = new Map<string, number>();
+  for (const line of requested) {
+    const { itemId, quantity, kind, variant, addons, addon, note } = (line ?? {}) as Record<string, unknown>;
+    if (typeof itemId !== "string" || !Number.isInteger(quantity) || (quantity as number) < 1) {
+      throw new ConvexError("Invalid order items");
+    }
+    if (kind === "addon") {
+      if (!optionsOn) throw new ConvexError("Add-ons are not available right now");
+      const key = `${itemId}|${String(addon)}`;
+      const total = (perAddon.get(key) ?? 0) + (quantity as number);
+      if (total > MAX_ITEM_QUANTITY) throw new ConvexError("Quantity too large");
+      perAddon.set(key, total);
+      addonLines.push({ itemId, addon, quantity: quantity as number });
+      continue;
+    }
+    const targetMap = kind === "combo" ? comboQuantities : perItem;
+    const total = (targetMap.get(itemId) ?? 0) + (quantity as number);
+    if (total > MAX_ITEM_QUANTITY) throw new ConvexError("Quantity too large");
+    targetMap.set(itemId, total);
+    if (kind !== "combo") {
+      itemLines.push({
+        itemId,
+        quantity: quantity as number,
+        variant: optionsOn ? variant : undefined,
+        addons: optionsOn ? addons : undefined,
+        note: notesOn ? cleanNote(note) : undefined,
+      });
+    }
+  }
+
+  // One line per dish + choices + note; the same choice twice is merged.
+  type Line = {
+    itemId: string;
+    name: string;
+    price: number;
+    quantity: number;
+    baseName?: string;
+    variant?: string;
+    addons?: string[];
+    note?: string;
+    // HSN code for GST bills, copied from the menu like the price.
+    hsn?: string;
+    // Only the add-on in `addons`, not the dish (sales reports skip its count).
+    addonOnly?: true;
+  };
+  const lines: Line[] = [];
+  // How many of each dish the order uses, combos counted by their dishes,
+  // for the limited-stock check below.
+  const stockUse = new Map<Id<"menuItems">, { item: Doc<"menuItems">; quantity: number }>();
+  const addStockUse = (item: Doc<"menuItems">, quantity: number) => {
+    const prev = stockUse.get(item._id);
+    stockUse.set(item._id, { item, quantity: (prev?.quantity ?? 0) + quantity });
+  };
+  const menuItems = new Map<string, Doc<"menuItems">>();
+  const menuItem = async (rawId: string) => {
+    const cached = menuItems.get(rawId);
+    if (cached) return cached;
+    const itemId = ctx.db.normalizeId("menuItems", rawId);
+    const found = itemId ? await ctx.db.get(itemId) : null;
+    if (!found || found.restaurantId !== args.restaurantId) {
+      throw new ConvexError("An item in your order is no longer on the menu");
+    }
+    if (!found.isAvailable) {
+      throw new ConvexError(`${found.name} is not available right now`);
+    }
+    menuItems.set(rawId, found);
+    return found;
+  };
+  for (const requestedLine of itemLines) {
+    const item = await menuItem(requestedLine.itemId);
+    // Without the variants feature every dish sells at its own price.
+    const choice = optionsOn
+      ? resolveChoice(item, requestedLine.variant, requestedLine.addons)
+      : { price: item.price, variant: undefined, addons: [] as string[] };
+    if ("error" in choice) throw new ConvexError(choice.error);
+
+    const custom = choice.variant !== undefined || choice.addons.length > 0;
+    const same = lines.find(
+      (l) =>
+        l.itemId === item._id &&
+        l.variant === choice.variant &&
+        (l.addons ?? []).join("|") === choice.addons.join("|") &&
+        l.note === requestedLine.note
+    );
+    if (same) {
+      same.quantity += requestedLine.quantity;
+    } else {
+      lines.push({
+        itemId: item._id,
+        name: lineName(item.name, choice.variant, choice.addons),
+        price: choice.price,
+        quantity: requestedLine.quantity,
+        ...(custom ? { baseName: item.name } : {}),
+        ...(choice.variant !== undefined ? { variant: choice.variant } : {}),
+        ...(choice.addons.length > 0 ? { addons: choice.addons } : {}),
+        ...(requestedLine.note ? { note: requestedLine.note } : {}),
+        ...(item.hsnCode ? { hsn: item.hsnCode } : {}),
+      });
+    }
+    addStockUse(item, requestedLine.quantity);
+  }
+
+  // Add-ons on their own: no dish, so no stock is used.
+  for (const requestedLine of addonLines) {
+    const item = await menuItem(requestedLine.itemId);
+    const choice = resolveAddonLine(item, requestedLine.addon);
+    if ("error" in choice) throw new ConvexError(choice.error);
+    const same = lines.find(
+      (l) => l.addonOnly && l.itemId === item._id && (l.addons ?? [])[0] === choice.addon
+    );
+    if (same) {
+      same.quantity += requestedLine.quantity;
+    } else {
+      lines.push({
+        itemId: item._id,
+        name: choice.name,
+        price: choice.price,
+        quantity: requestedLine.quantity,
+        baseName: item.name,
+        addons: [choice.addon],
+        addonOnly: true,
+        ...(item.hsnCode ? { hsn: item.hsnCode } : {}),
+      });
+    }
+  }
+
+  if (comboQuantities.size > 0 && !hasFeature(features, "offers")) {
+    throw new ConvexError("Combos are not available right now");
+  }
+  for (const [rawId, quantity] of comboQuantities) {
+    const comboId = ctx.db.normalizeId("offers", rawId);
+    const combo = comboId ? await ctx.db.get(comboId) : null;
+    if (
+      !combo ||
+      combo.restaurantId !== args.restaurantId ||
+      combo.kind !== "combo" ||
+      !combo.isActive ||
+      combo.comboPrice === undefined
+    ) {
+      throw new ConvexError("A combo in your order is no longer available");
+    }
+    const componentNames: string[] = [];
+    for (const entry of combo.items ?? []) {
+      const component = await ctx.db.get(entry.itemId);
+      if (
+        !component ||
+        component.restaurantId !== args.restaurantId ||
+        !component.isAvailable ||
+        !comboPortion(component, entry.variant)
+      ) {
+        throw new ConvexError(`${combo.title} is not available right now`);
+      }
+      // "Alfaham Mandi (Full)", so the kitchen knows which portion to make.
+      const name = lineName(component.name, entry.variant);
+      componentNames.push(entry.quantity > 1 ? `${entry.quantity}× ${name}` : name);
+      addStockUse(component, entry.quantity * quantity);
+    }
+    const displayName =
+      componentNames.length > 0 ? `${combo.title} (${componentNames.join(" + ")})` : combo.title;
+    lines.push({ itemId: combo._id, name: displayName, price: combo.comboPrice, quantity });
+  }
+
+  // Limited stock: refuse more than is left today. The stock itself goes
+  // down when a waiter accepts the order (updateStatus).
+  const today = dayKey(Date.now(), restaurantTimeZone(restaurant));
+  const stockItems: { itemId: Id<"menuItems">; quantity: number }[] = [];
+  for (const { item, quantity } of stockUse.values()) {
+    const left = stockLeft(item, today);
+    if (left === null) continue;
+    if (left <= 0) throw new ConvexError(`${item.name} is sold out`);
+    if (quantity > left) throw new ConvexError(`Only ${left} ${item.name} left. Please order fewer.`);
+    stockItems.push({ itemId: item._id, quantity });
+  }
+
+  const subtotal =
+    Math.round(lines.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
+  return { lines, stockItems, subtotal };
+}
+
 export const create = mutation({
   args: {
     restaurantId: v.id("restaurants"),
     tableId: v.id("tables"),
-    items: v.string(), // JSON: [{ itemId, quantity, kind?: "item" | "combo" }]
+    // JSON: [{ itemId, quantity, kind?: "item" | "combo", variant?, addons?, note? }]
+    items: v.string(),
     // Ignored: the total is worked out from menu prices below. Kept so
     // older clients that still send it keep working.
     totalAmount: v.optional(v.number()),
@@ -79,74 +297,7 @@ export const create = mutation({
       throw new ConvexError("This table is not taking orders");
     }
 
-    let requested: unknown;
-    try {
-      requested = JSON.parse(args.items);
-    } catch {
-      throw new ConvexError("Invalid order items");
-    }
-    if (!Array.isArray(requested) || requested.length === 0 || requested.length > MAX_ORDER_LINES) {
-      throw new ConvexError("Invalid order items");
-    }
-
-    const itemQuantities = new Map<string, number>();
-    const comboQuantities = new Map<string, number>();
-    for (const line of requested) {
-      const itemId = (line as { itemId?: unknown })?.itemId;
-      const quantity = (line as { quantity?: unknown })?.quantity;
-      const kind = (line as { kind?: unknown })?.kind;
-      if (typeof itemId !== "string" || !Number.isInteger(quantity) || (quantity as number) < 1) {
-        throw new ConvexError("Invalid order items");
-      }
-      const targetMap = kind === "combo" ? comboQuantities : itemQuantities;
-      const total = (targetMap.get(itemId) ?? 0) + (quantity as number);
-      if (total > MAX_ITEM_QUANTITY) throw new ConvexError("Quantity too large");
-      targetMap.set(itemId, total);
-    }
-
-    const lines: { itemId: string; name: string; price: number; quantity: number }[] = [];
-    for (const [rawId, quantity] of itemQuantities) {
-      const itemId = ctx.db.normalizeId("menuItems", rawId);
-      const item = itemId ? await ctx.db.get(itemId) : null;
-      if (!item || item.restaurantId !== args.restaurantId) {
-        throw new ConvexError("An item in your order is no longer on the menu");
-      }
-      if (!item.isAvailable) {
-        throw new ConvexError(`${item.name} is not available right now`);
-      }
-      lines.push({ itemId: item._id, name: item.name, price: item.price, quantity });
-    }
-
-    if (comboQuantities.size > 0 && !hasFeature(features, "offers")) {
-      throw new ConvexError("Combos are not available right now");
-    }
-    for (const [rawId, quantity] of comboQuantities) {
-      const comboId = ctx.db.normalizeId("offers", rawId);
-      const combo = comboId ? await ctx.db.get(comboId) : null;
-      if (
-        !combo ||
-        combo.restaurantId !== args.restaurantId ||
-        combo.kind !== "combo" ||
-        !combo.isActive ||
-        combo.comboPrice === undefined
-      ) {
-        throw new ConvexError("A combo in your order is no longer available");
-      }
-      const componentNames: string[] = [];
-      for (const entry of combo.items ?? []) {
-        const component = await ctx.db.get(entry.itemId);
-        if (!component || component.restaurantId !== args.restaurantId || !component.isAvailable) {
-          throw new ConvexError(`${combo.title} is not available right now`);
-        }
-        componentNames.push(entry.quantity > 1 ? `${entry.quantity}× ${component.name}` : component.name);
-      }
-      const displayName =
-        componentNames.length > 0 ? `${combo.title} (${componentNames.join(" + ")})` : combo.title;
-      lines.push({ itemId: combo._id, name: displayName, price: combo.comboPrice, quantity });
-    }
-
-    const subtotal =
-      Math.round(lines.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
+    const { lines, stockItems, subtotal } = await priceOrder(ctx, args.restaurantId, restaurant, features, args.items);
 
     let offerId: Id<"offers"> | undefined;
     let offerTitle: string | undefined;
@@ -205,6 +356,7 @@ export const create = mutation({
       status: "pending",
       createdAt: now,
       orderNumber,
+      stockItems: stockItems.length > 0 ? stockItems : undefined,
     });
   },
 });
@@ -234,10 +386,12 @@ const orderValidator = v.object({
   paidAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   ...orderPaymentFields,
+  ...orderStockFields,
   offerId: v.optional(v.id("offers")),
   offerTitle: v.optional(v.string()),
   offerDiscount: v.optional(v.number()),
   orderNumber: v.optional(v.number()),
+  ...orderMetaFields,
 });
 
 
@@ -299,10 +453,174 @@ export const updateStatus = mutation({
     }
 
     await ctx.db.patch(args.orderId, { status: args.status, ...timestamps });
+    // Accepting an order takes its limited-stock items off the stock;
+    // cancelling it, or moving it back to pending, puts them back.
+    const shouldUseStock = statusUsesStock(args.status);
+    if (order.stockItems?.length && shouldUseStock !== !!order.stockDeducted) {
+      await adjustStock(ctx, args.restaurantId, order.stockItems, shouldUseStock ? -1 : 1);
+      await ctx.db.patch(args.orderId, { stockDeducted: shouldUseStock });
+    }
     if (args.status === "paid") {
       await flagTableForCleaning(ctx, order.tableId);
     }
+    // Accepted: send the kitchen ticket to the cafe's own KOT system.
+    if (args.status === "preparing" && order.status === "pending") {
+      await queueKot(ctx, order);
+    }
     return null;
+  },
+});
+
+// A waiter takes an order at the table (or after a guest's "Call waiter").
+// Priced from the menu like a guest order; it goes straight to the kitchen
+// (preparing), so its stock is taken and its ticket sent at once.
+export const createByStaff = mutation({
+  args: {
+    restaurantId: v.id("restaurants"),
+    tableId: v.id("tables"),
+    // Same lines as `create`: [{ itemId, quantity, variant?, addons?, note? }]
+    items: v.string(),
+    customerName: v.optional(v.string()),
+    // The guest's "Call waiter" request this order answers; marked done.
+    serviceRequestId: v.optional(v.id("serviceRequests")),
+  },
+  returns: v.object({ orderId: v.id("orders"), orderNumber: v.number() }),
+  handler: async (ctx, args) => {
+    const { user, features } = await requireCapability(ctx, args.restaurantId, "takeOrders");
+    const restaurant = await ctx.db.get(args.restaurantId);
+    if (!restaurant) throw new ConvexError("Cafe not found");
+    const table = await ctx.db.get(args.tableId);
+    if (!table || table.restaurantId !== args.restaurantId) throw new ConvexError("Table not found");
+
+    const { lines, stockItems, subtotal } = await priceOrder(ctx, args.restaurantId, restaurant, features, args.items, true);
+    const now = Date.now();
+    const orderNumber = await nextOrderNumber(ctx, args.restaurantId, now);
+    const orderId = await ctx.db.insert("orders", {
+      restaurantId: args.restaurantId,
+      tableId: args.tableId,
+      items: JSON.stringify(lines),
+      totalAmount: subtotal,
+      customerName: args.customerName?.trim().slice(0, 60) || undefined,
+      status: "preparing",
+      createdAt: now,
+      startedAt: now,
+      preparingAt: now,
+      orderNumber,
+      source: "staff",
+      takenBy: user.name || user.email,
+      stockItems: stockItems.length > 0 ? stockItems : undefined,
+      stockDeducted: stockItems.length > 0 ? true : undefined,
+    });
+    if (stockItems.length > 0) await adjustStock(ctx, args.restaurantId, stockItems, -1);
+
+    if (args.serviceRequestId) {
+      const request = await ctx.db.get(args.serviceRequestId);
+      if (request && request.restaurantId === args.restaurantId && request.status === "open") {
+        await ctx.db.patch(request._id, { status: "done", doneAt: now, doneBy: user.email });
+      }
+    }
+    const order = await ctx.db.get(orderId);
+    if (order) await queueKot(ctx, order);
+    return { orderId, orderNumber };
+  },
+});
+
+// Orders still open on a table: not paid, cancelled or already closed.
+const OPEN_STATUSES = ["pending", "preparing", "ready", "served", "completed"] as const;
+
+// Change or merge tables: moves every open order (and open guest requests)
+// from one table to another. Into an empty table it is a change of table;
+// into a table with open orders it is a merge, billed together.
+export const moveTable = mutation({
+  args: {
+    restaurantId: v.id("restaurants"),
+    fromTableId: v.id("tables"),
+    toTableId: v.id("tables"),
+  },
+  returns: v.object({ moved: v.number(), merged: v.boolean() }),
+  handler: async (ctx, args) => {
+    await requireCapability(ctx, args.restaurantId, "moveTables");
+    if (args.fromTableId === args.toTableId) throw new ConvexError("Choose a different table");
+    const [from, to] = await Promise.all([ctx.db.get(args.fromTableId), ctx.db.get(args.toTableId)]);
+    if (!from || from.restaurantId !== args.restaurantId || !to || to.restaurantId !== args.restaurantId) {
+      throw new ConvexError("Table not found");
+    }
+    if (to.status !== "active") throw new ConvexError(`${to.label} is switched off`);
+
+    // The table's latest orders that are not paid or cancelled yet.
+    const openOn = async (tableId: Id<"tables">) =>
+      (
+        await ctx.db
+          .query("orders")
+          .withIndex("by_table", (q) => q.eq("tableId", tableId))
+          .order("desc")
+          .take(200)
+      ).filter((o) => (OPEN_STATUSES as readonly string[]).includes(o.status));
+
+    const moving = await openOn(args.fromTableId);
+    if (moving.length === 0) throw new ConvexError(`${from.label} has no open orders`);
+    const merged = (await openOn(args.toTableId)).length > 0;
+
+    for (const order of moving) {
+      await ctx.db.patch(order._id, { tableId: args.toTableId, movedFromTableId: args.fromTableId });
+    }
+    const requests = await ctx.db
+      .query("serviceRequests")
+      .withIndex("by_table_status", (q) => q.eq("tableId", args.fromTableId).eq("status", "open"))
+      .collect();
+    for (const r of requests) await ctx.db.patch(r._id, { tableId: args.toTableId });
+
+    // The guests have left the old table.
+    await flagTableForCleaning(ctx, args.fromTableId);
+    return { moved: moving.length, merged };
+  },
+});
+
+// Tables with their open orders, for the change / merge dialog.
+export const tablesWithOpenOrders = query({
+  args: { restaurantId: v.id("restaurants") },
+  returns: v.array(
+    v.object({
+      _id: v.id("tables"),
+      label: v.string(),
+      number: v.number(),
+      active: v.boolean(),
+      openOrders: v.number(),
+      openAmount: v.number(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    await requireCapability(ctx, args.restaurantId, "moveTables", "takeOrders");
+    const tables = await ctx.db
+      .query("tables")
+      .withIndex("by_restaurant", (q) => q.eq("restaurantId", args.restaurantId))
+      .collect();
+    const open = (
+      await Promise.all(
+        OPEN_STATUSES.map((status) =>
+          ctx.db
+            .query("orders")
+            .withIndex("by_restaurant_status_created", (q) =>
+              q.eq("restaurantId", args.restaurantId).eq("status", status)
+            )
+            .order("desc")
+            .take(500)
+        )
+      )
+    ).flat();
+    return tables
+      .map((t) => {
+        const mine = open.filter((o) => o.tableId === t._id);
+        return {
+          _id: t._id,
+          label: t.label,
+          number: t.number,
+          active: t.status === "active",
+          openOrders: mine.length,
+          openAmount: Math.round(mine.reduce((s, o) => s + o.totalAmount, 0) * 100) / 100,
+        };
+      })
+      .sort((a, b) => a.number - b.number);
   },
 });
 
@@ -375,10 +693,12 @@ const orderWithTableValidator = v.object({
   paidAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   ...orderPaymentFields,
+  ...orderStockFields,
   offerId: v.optional(v.id("offers")),
   offerTitle: v.optional(v.string()),
   offerDiscount: v.optional(v.number()),
   orderNumber: v.optional(v.number()),
+  ...orderMetaFields,
   tableNumber: v.number(),
   tableLabel: v.string(),
 });
@@ -513,7 +833,7 @@ export const payOrders = mutation({
     const bill: Doc<"orders">[] = [];
     for (const order of loaded) {
       if (!order || order.restaurantId !== restaurantId) throw new Error("Order not found");
-      if (order.status !== "completed") throw new Error("Only completed orders can be paid");
+      if (order.status !== "served" && order.status !== "completed") throw new Error("Only served orders can be paid");
       bill.push(order);
     }
     await requireCapability(ctx, restaurantId, "billing");
@@ -587,7 +907,7 @@ export const undoOrderPaid = mutation({
     const now = Date.now();
     for (const o of bill) {
       await ctx.db.patch(o._id, {
-        status: "completed",
+        status: "served", // back to unpaid
         totalAmount: o.originalAmount ?? o.totalAmount,
         paidAt: undefined,
         paymentMethod: undefined,

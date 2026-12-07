@@ -1,7 +1,7 @@
 // Sends transactional email (verification, password reset) through Resend's
 // HTTP API. Configure on each Convex deployment:
 //   npx convex env set RESEND_API_KEY re_...
-//   npx convex env set EMAIL_FROM "OrderGo <no-reply@yourdomain.com>"
+//   npx convex env set EMAIL_FROM "Taalbe <no-reply@yourdomain.com>"
 // Without RESEND_API_KEY the email is not sent; the link is written to the
 // Convex logs instead, which is enough for local testing only.
 
@@ -20,7 +20,7 @@ function renderHtml({ heading, body, actionLabel, actionUrl }: Email) {
   return `<!doctype html><html><body style="margin:0;background:#f6f6f6;font-family:Arial,Helvetica,sans-serif;color:#1c1917">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:32px">
-<tr><td style="font-size:20px;font-weight:bold;color:#ea580c;padding-bottom:16px">OrderGo</td></tr>
+<tr><td style="font-size:20px;font-weight:bold;color:#ea580c;padding-bottom:16px">Taalbe</td></tr>
 <tr><td style="font-size:18px;font-weight:bold;padding-bottom:8px">${escapeHtml(heading)}</td></tr>
 <tr><td style="font-size:15px;line-height:22px;padding-bottom:24px">${escapeHtml(body)}</td></tr>
 <tr><td><a href="${url}" style="display:inline-block;background:#ea580c;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">${escapeHtml(actionLabel)}</a></td></tr>
@@ -40,7 +40,7 @@ export async function sendEmail(email: Email) {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? "OrderGo <onboarding@resend.dev>",
+      from: process.env.EMAIL_FROM ?? "Taalbe <onboarding@resend.dev>",
       to: [email.to],
       subject: email.subject,
       html: renderHtml(email),

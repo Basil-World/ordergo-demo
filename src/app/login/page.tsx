@@ -26,7 +26,7 @@ function linkErrorMessage(code: string | null) {
     const c = code.toLowerCase();
     if (c.includes("token")) return "That link has expired or was already used. Sign in to get a new one.";
     if (c.includes("create_user") || c.includes("invite") || c.includes("forbidden")) {
-        return "This Google account's email has not been invited to OrderGo. Ask your restaurant owner or manager to add it first.";
+        return "This Google account's email has not been invited to Taalbe. Ask your restaurant owner or manager to add it first.";
     }
     return "Sign-in did not finish. Please try again.";
 }
@@ -105,7 +105,7 @@ function LoginContent() {
 
     return (
         <AuthShell
-            title="Welcome to OrderGo"
+            title="Welcome to Taalbe"
             description="Sign in to manage your restaurant"
             footer={
                 <>

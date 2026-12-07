@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { convexErrorText } from "@/lib/convex-error";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
 import { featuresOf, hasFeature } from "@/../convex/lib/features";
@@ -31,6 +32,7 @@ interface BillingSettingsDialogProps {
         gstEnabled?: boolean;
         gstPercentage?: number;
         gstNumber?: string;
+        sacCode?: string;
         features?: string[];
     };
 }
@@ -46,6 +48,7 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
     const [gstEnabled, setGstEnabled] = useState(restaurant.gstEnabled || false);
     const [gstPercentage, setGstPercentage] = useState(restaurant.gstPercentage?.toString() || "");
     const [gstNumber, setGstNumber] = useState(restaurant.gstNumber || "");
+    const [sacCode, setSacCode] = useState(restaurant.sacCode || "");
 
     const updateSettings = useMutation(api.functions.restaurants.updateSettings);
     // GST settings come with the GST feature only.
@@ -63,12 +66,13 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
                     gstEnabled,
                     gstPercentage: gstEnabled && gstPercentage ? parseFloat(gstPercentage) : undefined,
                     gstNumber: gstEnabled ? gstNumber : undefined,
+                    sacCode: gstEnabled ? sacCode : undefined,
                 }),
             });
             toast.success("Billing settings updated");
             setOpen(false);
         } catch (error) {
-            toast.error("Failed to update settings");
+            toast.error(convexErrorText(error, "Failed to update settings"));
             console.error(error);
         } finally {
             setLoading(false);
@@ -154,6 +158,20 @@ export default function BillingSettingsDialog({ restaurant }: BillingSettingsDia
                                     placeholder="GSTIN..."
                                     className="bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-white/10 focus:border-orange-500 rounded-xl"
                                 />
+                            </div>
+                            <div className="col-span-2 grid gap-2">
+                                <Label htmlFor="sac-code" className="text-sm font-medium pl-1 text-gray-700 dark:text-gray-300">SAC code</Label>
+                                <Input
+                                    id="sac-code"
+                                    value={sacCode}
+                                    onChange={(e) => setSacCode(e.target.value)}
+                                    placeholder="996331"
+                                    inputMode="numeric"
+                                    className="bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-white/10 focus:border-orange-500 rounded-xl"
+                                />
+                                <p className="pl-1 text-xs text-muted-foreground">
+                                    Restaurant service is 996331. Bills split the tax into CGST + SGST (half each); dishes can have their own HSN code in the menu.
+                                </p>
                             </div>
                         </div>
                     )}

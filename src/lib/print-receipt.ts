@@ -1,6 +1,9 @@
 /**
 * Utility for printing receipts in thermal printer format
 */
+import { DEFAULT_SAC, splitGst } from "@/../convex/lib/payments";
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Escapes text for an HTML string. Receipts are written as HTML into a popup
@@ -113,6 +116,7 @@ export function generateReceiptHTML(
     gstEnabled?: boolean;
     gstPercentage?: number;
     gstNumber?: string;
+    sacCode?: string;
   },
   tableNumber: number
 ): string {
@@ -214,12 +218,12 @@ export function generateReceiptHTML(
         <span>${currencySymbol}${subtotal.toFixed(2)}</span>
       </div>
       ${discount > 0 ? line("Discount", `-${currencySymbol}${discount.toFixed(2)}`) : ""}
-      ${isGstEnabled && gstPercentage > 0 ? `
-        <div style="display: flex; justify-content: space-between; margin-top: 5px;">
-          <span>GST (${gstPercentage}%)</span>
-          <span>${currencySymbol}${gstAmount.toFixed(2)}</span>
-        </div>
-      ` : ""}
+      ${isGstEnabled && gstPercentage > 0 ? (() => {
+        const { cgst, sgst, halfRate } = splitGst(round2(gstAmount), gstPercentage);
+        return line(`CGST @ ${halfRate}%`, `${currencySymbol}${cgst.toFixed(2)}`) +
+          line(`SGST @ ${halfRate}%`, `${currencySymbol}${sgst.toFixed(2)}`) +
+          `<div style="margin-top: 3px; font-size: 10px;">SAC ${escapeHtml(restaurant.sacCode || DEFAULT_SAC)}</div>`;
+      })() : ""}
       ${tip > 0 ? line("Tip", `${currencySymbol}${tip.toFixed(2)}`) : ""}
       <div style="display: flex; justify-content: space-between; margin-top: 10px; font-weight: bold; font-size: 14px;">
         <span>TOTAL</span>

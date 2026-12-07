@@ -13,6 +13,8 @@ import React, { useState } from "react";
 import { cn } from "@/lib/utils";
 import { OrderProgress } from "@/components/order-progress";
 import { ExpandableCard } from "@/components/expandable-card";
+import { LineNote } from "@/components/service-requests";
+import { KotButton, OrderOriginTags } from "@/components/printing/kot-button";
 
 export default function KitchenPage() {
   const params = useParams();
@@ -130,6 +132,7 @@ export default function KitchenPage() {
           <KitchenOrderCard
             key={order._id}
             order={order}
+            restaurantId={restaurantId}
             onReady={() => handleReady(order._id)}
             onUndo={() => handleUndo(order._id, order.status)}
           />
@@ -147,17 +150,26 @@ type KitchenOrder = {
   tableLabel: string;
   createdAt: number;
   preparingAt?: number;
+  customerName?: string;
+  source?: "qr" | "staff";
+  takenBy?: string;
+  kotPrintedAt?: number;
+  kotSentAt?: number;
+  kotError?: string;
+  movedFromTableId?: string;
 };
 
-type KitchenOrderItem = { name: string; quantity: number };
+type KitchenOrderItem = { name: string; quantity: number; note?: string };
 
 // Collapsed: table and order number only. Tap to reveal items and actions.
 function KitchenOrderCard({
   order,
+  restaurantId,
   onReady,
   onUndo,
 }: {
   order: KitchenOrder;
+  restaurantId: Id<"restaurants">;
   onReady: () => void;
   onUndo: () => void;
 }) {
@@ -179,6 +191,7 @@ function KitchenOrderCard({
     >
       <div className="space-y-4">
         <OrderProgress status={order.status} />
+        <OrderOriginTags order={order} />
         <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
           <span>
             {items.length} {items.length === 1 ? "item" : "items"}
@@ -190,19 +203,25 @@ function KitchenOrderCard({
         </div>
         <ul className="space-y-2">
           {items.map((item, idx) => (
-            <li key={idx} className="flex items-center gap-2">
+            <li key={idx} className="flex items-start gap-2">
               <span className="bg-gray-100 dark:bg-white/10 rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold text-gray-700 dark:text-gray-300">
                 {item.quantity}
               </span>
-              <span className="font-medium text-gray-900 dark:text-white">{item.name}</span>
+              <span className="min-w-0 pt-0.5">
+                <span className="block font-medium text-gray-900 dark:text-white">{item.name}</span>
+                <LineNote note={item.note} />
+              </span>
             </li>
           ))}
         </ul>
         {!isReady && (
-          <Button className="w-full rounded-full bg-green-500 hover:bg-green-600 text-white" onClick={onReady}>
-            <Check className="mr-2 h-4 w-4" />
-            Mark Ready
-          </Button>
+          <div className="flex gap-2">
+            <Button className="flex-1 rounded-full bg-green-500 hover:bg-green-600 text-white" onClick={onReady}>
+              <Check className="mr-2 h-4 w-4" />
+              Mark Ready
+            </Button>
+            <KotButton restaurantId={restaurantId} order={order} tableLabel={order.tableLabel} size="default" />
+          </div>
         )}
         {isReady && (
           <div className="flex items-center justify-between gap-2">

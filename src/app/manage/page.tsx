@@ -1,10 +1,7 @@
 "use client";
 
-import { useQuery, useMutation, useAction } from "convex/react";
-import { convexErrorText } from "@/lib/convex-error";
-import { MIN_PASSWORD_LENGTH, USERNAME_HINT, normalizeUsername, passwordProblem, usernameProblem } from "@/../convex/lib/logins";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
-import { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
     Card,
@@ -13,15 +10,6 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -33,56 +21,34 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Input } from "@/components/ui/input";
-import { PasswordInput } from "@/components/ui/password-input";
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, Store, Trash, Pencil } from "lucide-react";
+import { ArrowUpCircle, Inbox, Plus, Store, Trash, Pencil } from "lucide-react";
+import type { FunctionReturnType } from "convex/server";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
-import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { handleError, handleSuccess } from "@/lib/error-handler";
 import { ModeToggle } from "@/components/mode-toggle";
 import { ProfileMenu } from "@/components/profile-menu";
 import { isSuperAdminEmail } from "../../../super-admin";
 
-import { ImageUploadInput } from "@/components/image-upload-input";
 import { ROLE_LABELS } from "@/../convex/lib/roles";
-import { FEATURE_KEYS, featuresOf } from "@/../convex/lib/features";
-import { DASHBOARD_WIDGET_KEYS, chosenDashboardWidgets } from "@/../convex/lib/dashboardWidgets";
-import { DashboardWidgetChecklist } from "@/components/admin/dashboard-widget-checklist";
-import { FeatureChecklist, FeatureSummary, PricingDialog } from "@/components/admin/feature-checklist";
-import {
-    DEFAULT_RESTAURANT_THEME,
-    getRestaurantTheme,
-} from "@/../convex/lib/themes";
+import { featuresOf } from "@/../convex/lib/features";
+import { FeatureSummary, PricingDialog } from "@/components/admin/feature-checklist";
+import { getRestaurantTheme } from "@/../convex/lib/themes";
 import { homeHref } from "@/lib/shop-nav";
-import { ThemeColorPicker } from "@/components/admin/theme-color-picker";
-
-const editRestaurantSchema = z.object({
-    name: z.string().min(2, "Name must be at least 2 characters"),
-    address: z.string().min(5, "Address must be at least 5 characters"),
-    currency: z.string().min(2, "Currency code required"),
-    ownerEmail: z.string().email("Invalid email").or(z.literal("")),
-    ownerName: z.string(),
-    logoStorageId: z.custom<Id<"_storage">>().optional(),
-    themeColor: z.string().optional(),
-    features: z.array(z.enum(FEATURE_KEYS)),
-    dashboardWidgets: z.array(z.enum(DASHBOARD_WIDGET_KEYS)),
-    // Owner's username login; blank password keeps the current one.
-    ownerUsername: z.string().trim(),
-    ownerPassword: z.string(),
-});
 
 export default function AdminDashboard() {
     const restaurants = useQuery(api.functions.restaurants.list);
     const currentUser = useQuery(api.auth.getCurrentUser);
     const isSuperAdminUser = isSuperAdminEmail(currentUser?.email);
+    // Plan upgrades owners asked for in Settings, waiting for approval.
+    const planRequests = useQuery(api.functions.plans.pendingRequests, isSuperAdminUser ? {} : "skip");
+    const requestFor = (id: string) => planRequests?.find((r) => r.restaurantId === id);
+    // Cafes waiting on Manage → New onboardings.
+    const newOnboardings = useQuery(api.functions.applications.pendingCount, isSuperAdminUser ? {} : "skip");
 
     return (
         <>
@@ -92,7 +58,7 @@ export default function AdminDashboard() {
                     <div>
                         <div className="flex items-center gap-3">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src="/icon0.svg" alt="OrderGo" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl" />
+                            <img src="/icon0.svg" alt="Taalbe" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl" />
                             <h1 className="min-w-0 flex-1 truncate text-3xl font-bold tracking-tight">Dashboard</h1>
                             <ProfileMenu roleLabel={isSuperAdminUser ? ROLE_LABELS.super_admin : null} />
                         </div>
@@ -102,16 +68,50 @@ export default function AdminDashboard() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                         <ModeToggle />
+                        {isSuperAdminUser && (
+                            <Button asChild variant="outline" className="relative">
+                                <Link href="/manage/onboardings">
+                                    <Inbox className="mr-2 h-4 w-4" /> New onboardings
+                                    {!!newOnboardings && (
+                                        <span className="ml-1.5 rounded-full bg-orange-500 px-1.5 text-[11px] font-bold leading-5 text-white">
+                                            {newOnboardings}
+                                        </span>
+                                    )}
+                                </Link>
+                            </Button>
+                        )}
                         {isSuperAdminUser && <PricingDialog />}
                         {isSuperAdminUser && (
                             <Button asChild>
-                                <Link href="/manage/new">
+                                <Link href="/get-started">
                                     <Plus className="mr-2 h-4 w-4" /> Add Restaurant
                                 </Link>
                             </Button>
                         )}
                     </div>
                 </div>
+
+                {isSuperAdminUser && !!newOnboardings && (
+                    <Link
+                        href="/manage/onboardings"
+                        className="mb-6 flex items-center gap-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900 transition-colors hover:bg-orange-100 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200 dark:hover:bg-orange-500/15"
+                    >
+                        <Inbox className="h-5 w-5 shrink-0 text-orange-500" />
+                        {newOnboardings === 1
+                            ? "1 new cafe is waiting for approval."
+                            : `${newOnboardings} new cafes are waiting for approval.`}
+                        <span className="ml-auto font-semibold">Review →</span>
+                    </Link>
+                )}
+
+                {isSuperAdminUser && planRequests && planRequests.length > 0 && (
+                    <div className="mb-6 flex items-center gap-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200">
+                        <ArrowUpCircle className="h-5 w-5 shrink-0 text-orange-500" />
+                        {planRequests.length === 1
+                            ? "1 cafe is waiting for a plan upgrade. Approve or decline it on its card below."
+                            : `${planRequests.length} cafes are waiting for plan upgrades. Approve or decline them on their cards below.`}
+                    </div>
+                )}
 
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {restaurants === undefined ? (
@@ -128,7 +128,12 @@ export default function AdminDashboard() {
                         </div>
                     ) : (
                         restaurants.map((restaurant) => (
-                            <RestaurantCard key={restaurant._id} restaurant={restaurant} isSuperAdmin={isSuperAdminUser} />
+                            <RestaurantCard
+                                key={restaurant._id}
+                                restaurant={restaurant}
+                                isSuperAdmin={isSuperAdminUser}
+                                planRequest={requestFor(restaurant._id)}
+                            />
                         ))
                     )}
                 </div>
@@ -137,11 +142,18 @@ export default function AdminDashboard() {
     );
 }
 
-function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuperAdmin: boolean }) {
-    const [isEditOpen, setIsEditOpen] = useState(false);
+type PlanRequest = FunctionReturnType<typeof api.functions.plans.pendingRequests>[number];
+
+function RestaurantCard({
+    restaurant,
+    isSuperAdmin,
+    planRequest,
+}: {
+    restaurant: any;
+    isSuperAdmin: boolean;
+    planRequest?: PlanRequest;
+}) {
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-    const updateRestaurant = useMutation(api.functions.restaurants.update);
-    const setOwnerLogin = useAction(api.functions.logins.setOwnerLogin);
     const deleteRestaurant = useMutation(api.functions.restaurants.remove);
     const setSuspended = useMutation(api.functions.restaurants.setSuspended);
     const [isSuspendOpen, setIsSuspendOpen] = useState(false);
@@ -158,66 +170,6 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
             handleError(error, "Failed to change cafe status");
         } finally {
             setIsSwitching(false);
-        }
-    };
-
-    const editForm = useForm<z.infer<typeof editRestaurantSchema>>({
-        resolver: zodResolver(editRestaurantSchema),
-        defaultValues: {
-            name: restaurant.name,
-            address: restaurant.address,
-            currency: restaurant.currency,
-            ownerEmail: restaurant.ownerEmail ?? "",
-            ownerName: restaurant.ownerName ?? "",
-            logoStorageId: restaurant.logoStorageId,
-            themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
-            features: featuresOf(restaurant),
-            dashboardWidgets: chosenDashboardWidgets(restaurant),
-            ownerUsername: restaurant.ownerUsername ?? "",
-            ownerPassword: "",
-        },
-    });
-    const editFeatures = useWatch({ control: editForm.control, name: "features" });
-
-    const handleEdit = async (values: z.infer<typeof editRestaurantSchema>) => {
-        // A new owner email means a different account, so it needs its own login.
-        const sameOwner = values.ownerEmail.trim().toLowerCase() === (restaurant.ownerEmail ?? "");
-        const hadLogin = sameOwner && !!restaurant.ownerUsername;
-        const usernameChanged = normalizeUsername(values.ownerUsername) !== (hadLogin ? restaurant.ownerUsername : "");
-        const loginChange = values.ownerUsername !== "" && (usernameChanged || values.ownerPassword !== "");
-        if (loginChange) {
-            if (!values.ownerEmail) return editForm.setError("ownerEmail", { message: "Add the owner's email first." });
-            const u = usernameProblem(values.ownerUsername);
-            if (u) return editForm.setError("ownerUsername", { message: u });
-            if (values.ownerPassword !== "" || !hadLogin) {
-                const p = passwordProblem(values.ownerPassword);
-                if (p) return editForm.setError("ownerPassword", { message: p });
-            }
-        }
-        try {
-            await updateRestaurant({
-                id: restaurant._id,
-                name: values.name,
-                address: values.address,
-                currency: values.currency,
-                ownerEmail: values.ownerEmail,
-                ownerName: values.ownerName,
-                logoStorageId: values.logoStorageId,
-                themeColor: values.themeColor || DEFAULT_RESTAURANT_THEME,
-                features: values.features,
-                dashboardWidgets: values.dashboardWidgets,
-            });
-            if (loginChange) {
-                await setOwnerLogin({
-                    restaurantId: restaurant._id,
-                    username: values.ownerUsername,
-                    password: values.ownerPassword || undefined,
-                });
-            }
-            handleSuccess("Restaurant updated successfully");
-            setIsEditOpen(false);
-        } catch (error) {
-            handleError(new Error(convexErrorText(error, "Failed to update restaurant")), "Failed to update restaurant");
         }
     };
 
@@ -246,220 +198,21 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 <Link href={homeHref(restaurant._id, restaurant.myRole, featuresOf(restaurant))} className="absolute inset-0 z-0" />
             )}
             {isSuperAdmin && (
-                <div className="absolute top-3 right-3 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-                        <DialogTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    editForm.reset({
-                                        name: restaurant.name,
-                                        address: restaurant.address,
-                                        currency: restaurant.currency,
-                                        ownerEmail: restaurant.ownerEmail ?? "",
-                                        ownerName: restaurant.ownerName ?? "",
-                                        logoStorageId: restaurant.logoStorageId,
-                                        themeColor: restaurant.themeColor ?? DEFAULT_RESTAURANT_THEME,
-                                        features: featuresOf(restaurant),
-                                        dashboardWidgets: chosenDashboardWidgets(restaurant),
-                                        ownerUsername: restaurant.ownerUsername ?? "",
-                                        ownerPassword: "",
-                                    });
-                                }}
-                                className="h-8 w-8 bg-background/80 backdrop-blur-sm"
-                            >
-                                <Pencil className="h-4 w-4" />
-                            </Button>
-                        </DialogTrigger>
-                        <DialogContent className="sm:max-w-125 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-                            <DialogHeader>
-                                <DialogTitle>Edit Restaurant</DialogTitle>
-                                <DialogDescription>
-                                    Update restaurant details.
-                                </DialogDescription>
-                            </DialogHeader>
-                            <Form {...editForm}>
-                                <form onSubmit={editForm.handleSubmit(handleEdit)} className="space-y-4">
-                                    <FormField
-                                        control={editForm.control}
-                                        name="logoStorageId"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Logo</FormLabel>
-                                                <FormControl>
-                                                    <ImageUploadInput
-                                                        initialPreviewUrl={restaurant.logoUrl}
-                                                        onUploadComplete={(storageId) => field.onChange(storageId)}
-                                                        onRemove={() => field.onChange(undefined)}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={editForm.control}
-                                        name="name"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Restaurant Name</FormLabel>
-                                                <FormControl>
-                                                    <Input placeholder="Burger King" {...field} />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={editForm.control}
-                                        name="address"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Address</FormLabel>
-                                                <FormControl>
-                                                    <Input placeholder="123 Main St" {...field} />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={editForm.control}
-                                        name="currency"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Currency</FormLabel>
-                                                <FormControl>
-                                                    <Input placeholder="INR" {...field} />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <FormField
-                                            control={editForm.control}
-                                            name="ownerName"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Owner Name</FormLabel>
-                                                    <FormControl>
-                                                        <Input placeholder="John Doe" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={editForm.control}
-                                            name="ownerEmail"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Owner Email</FormLabel>
-                                                    <FormControl>
-                                                        <Input placeholder="owner@example.com" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
-                                    <div className="grid gap-4">
-                                        <FormField
-                                            control={editForm.control}
-                                            name="ownerUsername"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Owner Username</FormLabel>
-                                                    <FormControl>
-                                                        <Input placeholder="Not set" autoComplete="off" autoCapitalize="none" {...field} />
-                                                    </FormControl>
-                                                    <FormDescription>{USERNAME_HINT}</FormDescription>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={editForm.control}
-                                            name="ownerPassword"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>{restaurant.ownerUsername ? "New Owner Password" : "Owner Password"}</FormLabel>
-                                                    <FormControl>
-                                                        <PasswordInput
-                                                            autoComplete="new-password"
-                                                            placeholder={restaurant.ownerUsername ? "Leave blank to keep" : `At least ${MIN_PASSWORD_LENGTH} characters`}
-                                                            {...field}
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
-                                    <FormField
-                                        control={editForm.control}
-                                        name="themeColor"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Colour Theme</FormLabel>
-                                                <FormControl>
-                                                    <ThemeColorPicker
-                                                        value={field.value}
-                                                        onChange={field.onChange}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={editForm.control}
-                                        name="features"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Features</FormLabel>
-                                                <FormControl>
-                                                    <FeatureChecklist value={field.value} onChange={field.onChange} />
-                                                </FormControl>
-                                                <p className="text-xs text-muted-foreground">
-                                                    Removing a feature hides it but keeps the cafe&apos;s data.
-                                                </p>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    {editFeatures.includes("dashboard") && (
-                                        <FormField
-                                            control={editForm.control}
-                                            name="dashboardWidgets"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Owner dashboard</FormLabel>
-                                                    <FormControl>
-                                                        <DashboardWidgetChecklist
-                                                            value={field.value}
-                                                            onChange={field.onChange}
-                                                            features={editFeatures}
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    )}
-                                    <DialogFooter>
-                                        <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
-                                            Cancel
-                                        </Button>
-                                        <Button type="submit">Update</Button>
-                                    </DialogFooter>
-                                </form>
-                            </Form>
-                        </DialogContent>
-                    </Dialog>
+                <div className="absolute top-3 right-3 z-10 flex gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                    <Button
+                        asChild
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 bg-background/80 backdrop-blur-sm"
+                    >
+                        <Link
+                            href={`/manage/edit/${restaurant._id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Edit ${restaurant.name}`}
+                        >
+                            <Pencil className="h-4 w-4" />
+                        </Link>
+                    </Button>
                     <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
                         <AlertDialogTrigger asChild>
                             <Button
@@ -521,17 +274,19 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 )}
                 {suspended && !isSuperAdmin && (
                     <p className="font-medium text-destructive">
-                        This cafe is switched off. Contact OrderGo to restore access.
+                        This cafe is switched off. Contact Taalbe to restore access.
                     </p>
                 )}
             </CardContent>
+
+            {isSuperAdmin && planRequest && <PlanRequestStrip restaurantName={restaurant.name} request={planRequest} />}
 
             {isSuperAdmin && (
                 <div className="relative z-10 flex items-center justify-between gap-3 border-t px-6 pt-3">
                     <label htmlFor={`active-${restaurant._id}`} className="text-sm">
                         <span className="font-medium">{suspended ? "Switched off" : "Active"}</span>
                         <span className="block text-xs text-muted-foreground">
-                            {suspended ? "Owner, staff and QR orders are blocked" : "Cafe can use OrderGo"}
+                            {suspended ? "Owner, staff and QR orders are blocked" : "Cafe can use Taalbe"}
                         </span>
                     </label>
                     <Switch
@@ -569,5 +324,57 @@ function RestaurantCard({ restaurant, isSuperAdmin }: { restaurant: any; isSuper
                 </div>
             )}
         </Card>
+    );
+}
+
+// An owner's upgrade request on a cafe card: approve switches the plan's
+// features on, decline clears the request.
+function PlanRequestStrip({ restaurantName, request }: { restaurantName: string; request: PlanRequest }) {
+    const approve = useMutation(api.functions.plans.approveUpgrade);
+    const decline = useMutation(api.functions.plans.declineUpgrade);
+    const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
+    const price = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(
+        request.monthlyPrice
+    );
+
+    const act = async (kind: "approve" | "decline") => {
+        setBusy(kind);
+        try {
+            await (kind === "approve" ? approve : decline)({ restaurantId: request.restaurantId });
+            handleSuccess(
+                kind === "approve"
+                    ? `${restaurantName} is now on ${request.label}`
+                    : `Declined ${restaurantName}'s upgrade request`
+            );
+        } catch (error) {
+            handleError(error, "Failed to update the request");
+        } finally {
+            setBusy(null);
+        }
+    };
+
+    return (
+        <div className="relative z-10 mx-6 space-y-2 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm dark:border-orange-500/30 dark:bg-orange-500/10">
+            <p className="flex items-center gap-1.5 font-medium text-orange-900 dark:text-orange-200">
+                <ArrowUpCircle className="h-4 w-4 text-orange-500" />
+                Upgrade requested: {request.fromLabel} → {request.label}
+            </p>
+            <p className="text-xs text-orange-800/80 dark:text-orange-200/70">
+                {price}/mo · by {request.requestedBy} · {new Date(request.requestedAt).toLocaleDateString("en-IN")}
+            </p>
+            <div className="flex gap-2">
+                <Button
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => act("approve")}
+                    className="bg-orange-500 text-white hover:bg-orange-600"
+                >
+                    {busy === "approve" ? "Approving…" : "Approve"}
+                </Button>
+                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => act("decline")}>
+                    {busy === "decline" ? "Declining…" : "Decline"}
+                </Button>
+            </div>
+        </div>
     );
 }

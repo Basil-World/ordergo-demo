@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { OrderReceipt } from "@/components/receipt/OrderReceipt";
 import { QRShell, makeCurrencyFormatter } from "../../components/shared";
 import { OrderTrackingView } from "../../components/OrderTrackingView";
+import { FeedbackForm, GuestServiceButton } from "../../components/GuestService";
 
 function Spinner() {
   return (
@@ -41,6 +42,7 @@ function OrderTrackingContent() {
   // Only used for dish photos; the order itself stores names and prices.
   const menu = useQuery(api.functions.menu.getFullMenu, paramsReady ? { restaurantId } : "skip");
   const offers = useQuery(api.functions.offers.listPublic, paramsReady ? { restaurantId } : "skip");
+  const rated = useQuery(api.functions.feedback.forOrder, paramsReady ? { orderId, tableId } : "skip");
 
   const menuHref = `/qr/${restaurantId}/${tableId}`;
   const tableNumber = table?.number ?? parseInt(String(tableId).slice(-2), 16) % 100;
@@ -53,11 +55,11 @@ function OrderTrackingContent() {
         <div className="flex min-h-dvh flex-col items-center justify-center space-y-4 p-6 text-center">
           <SearchX className="h-12 w-12 text-neutral-500" />
           <h1 className="text-2xl font-bold">Order Not Found</h1>
-          <p className="text-neutral-400">This order doesn&apos;t exist or has been removed.</p>
+          <p className="text-neutral-500">This order doesn&apos;t exist or has been removed.</p>
           <button
             type="button"
             onClick={() => router.push(menuHref)}
-            className="flex items-center gap-2 rounded-full border border-white/10 px-5 py-2.5 text-sm"
+            className="flex items-center gap-2 rounded-full border border-neutral-200 px-5 py-2.5 text-sm"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to menu
@@ -84,6 +86,25 @@ function OrderTrackingContent() {
         onOrderMore={() => router.push(menuHref)}
         onViewReceipt={isPaid ? () => setReceiptOpen(true) : undefined}
         showImages={restaurant.showItemImages}
+        headerAction={
+          <GuestServiceButton
+            restaurantId={restaurantId}
+            tableId={tableId}
+            serviceCalls={restaurant.serviceCalls}
+            feedback={false}
+          />
+        }
+        feedback={
+          restaurant.feedback && rated !== undefined ? (
+            rated ? (
+              <p className="text-center text-sm text-neutral-500">
+                You rated this order {"★".repeat(rated.rating)}. Thank you!
+              </p>
+            ) : (
+              <FeedbackForm restaurantId={restaurantId} tableId={tableId} orderId={orderId} tone="light" />
+            )
+          ) : undefined
+        }
       />
 
       <Dialog open={receiptOpen} onOpenChange={setReceiptOpen}>

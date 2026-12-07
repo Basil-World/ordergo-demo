@@ -2,9 +2,9 @@
 trigger: always_on
 ---
 
-## What is OrderGo?
+## What is Taalbe?
 
-OrderGo is a modern restaurant management platform built with Next.js 16, Convex, and TypeScript. It provides comprehensive restaurant operations including:
+Taalbe is a modern restaurant management platform built with Next.js 16, Convex, and TypeScript. It provides comprehensive restaurant operations including:
 
 - **Admin Dashboard** (`/manage`) - for restaurant staff to manage orders, menus, tables, analytics, and operations
 - **QR Menu Experience** (`/qr`) - customer-facing ordering interface accessible via QR codes at tables

@@ -38,6 +38,15 @@ export const orderPaymentFields = {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+// Default SAC code for restaurant service on GST bills.
+export const DEFAULT_SAC = "996331";
+
+// Within a state GST is split equally into CGST and SGST.
+export function splitGst(gst: number, rate: number) {
+  const cgst = round2(gst / 2);
+  return { cgst, sgst: round2(gst - cgst), halfRate: Math.round((rate / 2) * 1000) / 1000 };
+}
+
 // Amount to collect for a bill. GST is added on top of the item total, the
 // same way the printed receipt does it.
 export function billTotals(

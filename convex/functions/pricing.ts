@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query, QueryCtx } from "../_generated/server";
 import { requireSuperAdmin } from "./permissions";
-import { DEFAULT_PRICING, FEATURE_KEYS, type FeatureKey, type Pricing } from "../lib/features";
+import { DEFAULT_PRICING, FEATURE_KEYS, planPrices, type FeatureKey, type Pricing } from "../lib/features";
 
 const pricingValidator = v.object({
   currency: v.string(),
@@ -10,7 +10,7 @@ const pricingValidator = v.object({
 });
 
 // Saved prices, with the defaults filling any feature saved before it existed.
-async function loadPricing(ctx: QueryCtx): Promise<Pricing> {
+export async function loadPricing(ctx: QueryCtx): Promise<Pricing> {
   const saved = await ctx.db.query("pricing").first();
   if (!saved) return DEFAULT_PRICING;
   const featurePrices = { ...DEFAULT_PRICING.featurePrices };
@@ -63,5 +63,21 @@ export const update = mutation({
     if (saved) await ctx.db.patch(saved._id, next);
     else await ctx.db.insert("pricing", next);
     return null;
+  },
+});
+
+// Plan totals for the public landing page. No sign-in needed; the price of
+// each feature stays private to super admins.
+export const publicPlans = query({
+  args: {},
+  returns: v.object({
+    currency: v.string(),
+    plans: v.array(
+      v.object({ id: v.string(), label: v.string(), monthlyPrice: v.number(), features: v.array(v.string()) })
+    ),
+  }),
+  handler: async (ctx) => {
+    const pricing = await loadPricing(ctx);
+    return { currency: pricing.currency, plans: planPrices(pricing) };
   },
 });

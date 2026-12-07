@@ -36,7 +36,7 @@ describe("dependencies", () => {
     expect(toggleFeature(ALL, "billing", false)).not.toContain("dashboard");
     expect(toggleFeature(ALL, "billing", false)).not.toContain("expenses");
     expect(toggleFeature(ALL, "billing", false)).toContain("kitchen");
-    expect(dependents("orders").sort()).toEqual(["billing", "dashboard", "expenses", "gst", "kitchen"].sort());
+    expect(dependents("orders").sort()).toEqual(["billing", "dashboard", "expenses", "gst", "itemNotes", "kitchen", "kotIntegration", "serviceCalls", "staffOrdering", "tableTransfer", "thermalPrinting"].sort());
     expect(dependents("staff")).toEqual([]);
   });
 

@@ -1,16 +1,81 @@
 "use client";
 
-import { Minus, Plus, UtensilsCrossed } from "lucide-react";
+import { useEffect } from "react";
+import { Minus, Plus, UtensilsCrossed, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type CartItem = {
+  // One cart line per dish + chosen variant/add-ons (see cartKey).
+  key: string;
   itemId: string;
+  // Dish name, with the variant and add-ons for customised lines.
   name: string;
+  // Unit price, variant and add-ons included.
   price: number;
   quantity: number;
-  kind?: "item" | "combo";
+  // "addon": an add-on ordered without its dish (`addons` holds it).
+  kind?: "item" | "combo" | "addon";
   imageUrl?: string;
+  variant?: string;
+  addons?: string[];
+  // Guest's special instruction ("less spicy").
+  note?: string;
 };
+
+export function cartKey(line: { itemId: string; kind?: "item" | "combo" | "addon"; variant?: string; addons?: string[] }) {
+  return [line.kind ?? "item", line.itemId, line.variant ?? "", (line.addons ?? []).join(",")].join("|");
+}
+
+// Sheet that slides up from the bottom of the phone frame.
+export function BottomSheet({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true">
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40 animate-in fade-in" />
+      <div className="relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[2rem] bg-white text-neutral-900 shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
+          <div className="min-w-0 flex-1">{title}</div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-200/70 text-neutral-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
+        {footer && (
+          <div className="border-t border-neutral-200 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">{footer}</div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export type PublicOffer = {
   _id: string;
@@ -56,13 +121,19 @@ export type MenuItem = {
   imageUrl?: string;
   isAvailable: boolean;
   type: "veg" | "non-veg";
+  // Limited stock: how many are left today. Unset = unlimited.
+  stockLeft?: number;
+  // Half/Full, sizes: guests pick one; its price replaces `price`.
+  variants?: { name: string; price: number }[];
+  // Optional paid extras.
+  addons?: { name: string; price: number }[];
 };
 
-// Dark, phone-width frame for the whole customer experience.
+// Light, phone-width frame for the whole customer experience.
 export function QRShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh bg-neutral-950 text-white">
-      <div className="mx-auto min-h-dvh max-w-md bg-[#141414]">{children}</div>
+    <div className="min-h-dvh bg-neutral-100 text-neutral-900">
+      <div className="mx-auto min-h-dvh max-w-md bg-neutral-50">{children}</div>
     </div>
   );
 }
@@ -82,19 +153,16 @@ export function makeCurrencyFormatter(currency: string) {
 }
 
 // Round "plate" photo used in both screens.
+// Dish photo on its own, no plate or frame: a rounded square like the
+// category icons.
 export function Plate({ src, alt, size = "md" }: { src?: string; alt: string; size?: "sm" | "md" }) {
   return (
-    <div
-      className={cn(
-        "shrink-0 rounded-full bg-neutral-800 p-1 ring-1 ring-white/10 shadow-lg shadow-black/40",
-        size === "md" ? "h-20 w-20" : "h-16 w-16"
-      )}
-    >
+    <div className={cn("shrink-0 overflow-hidden rounded-2xl", size === "md" ? "h-20 w-20" : "h-16 w-16")}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} loading="lazy" decoding="async" className="h-full w-full rounded-full object-cover" />
+        <img src={src} alt={alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
       ) : (
-        <div className="flex h-full w-full items-center justify-center rounded-full bg-neutral-700">
+        <div className="flex h-full w-full items-center justify-center bg-neutral-100">
           <UtensilsCrossed className="h-6 w-6 text-neutral-400" />
         </div>
       )}
@@ -134,7 +202,7 @@ export function QtyStepper({
     <div
       className={cn(
         "flex items-center gap-1 rounded-full px-1 py-1",
-        tone === "dark" ? "bg-neutral-800" : "bg-orange-50"
+        tone === "dark" ? "bg-neutral-100" : "bg-orange-50"
       )}
     >
       <button
@@ -143,7 +211,7 @@ export function QtyStepper({
         aria-label="Decrease quantity"
         className={cn(
           "flex h-7 w-7 items-center justify-center rounded-full transition-colors",
-          tone === "dark" ? "text-orange-400 hover:bg-white/10" : "text-orange-500 hover:bg-orange-100"
+          tone === "dark" ? "text-orange-600 hover:bg-neutral-200/70" : "text-orange-500 hover:bg-orange-100"
         )}
       >
         <Minus className="h-3.5 w-3.5" />
@@ -151,7 +219,7 @@ export function QtyStepper({
       <span
         className={cn(
           "w-5 text-center text-sm font-semibold tabular-nums",
-          tone === "dark" ? "text-white" : "text-neutral-900"
+          tone === "dark" ? "text-neutral-900" : "text-neutral-900"
         )}
       >
         {quantity}
@@ -162,7 +230,7 @@ export function QtyStepper({
         aria-label="Increase quantity"
         className={cn(
           "flex h-7 w-7 items-center justify-center rounded-full transition-colors",
-          tone === "dark" ? "text-orange-400 hover:bg-white/10" : "text-orange-500 hover:bg-orange-100"
+          tone === "dark" ? "text-orange-600 hover:bg-neutral-200/70" : "text-orange-500 hover:bg-orange-100"
         )}
       >
         <Plus className="h-3.5 w-3.5" />

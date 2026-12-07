@@ -8,6 +8,7 @@ import {
     DEFAULT_PRICING,
     FEATURE_GROUPS,
     FEATURES,
+    PLAN_ADDONS,
     PRESETS,
     featureInfo,
     monthlyPrice,
@@ -35,8 +36,8 @@ function formatPrice(amount: number, currency: string) {
 }
 
 // Current feature prices for super admins (defaults while loading).
-export function usePricing(): Pricing {
-    const pricing = useQuery(api.functions.pricing.get);
+export function usePricing(skip = false): Pricing {
+    const pricing = useQuery(api.functions.pricing.get, skip ? "skip" : {});
     if (!pricing) return DEFAULT_PRICING;
     return pricing as Pricing;
 }
@@ -49,11 +50,14 @@ const sameSet = (a: readonly FeatureKey[], b: readonly FeatureKey[]) =>
 export function FeatureChecklist({
     value,
     onChange,
+    hidePrices = false,
 }: {
     value: FeatureKey[];
     onChange: (value: FeatureKey[]) => void;
+    // Public "Get started" page: feature prices are for super admins only.
+    hidePrices?: boolean;
 }) {
-    const pricing = usePricing();
+    const pricing = usePricing(hidePrices);
     const [note, setNote] = useState<string | null>(null);
     const price = (amount: number) => formatPrice(amount, pricing.currency);
 
@@ -75,7 +79,13 @@ export function FeatureChecklist({
         <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
                 {PRESETS.map((preset) => {
-                    const active = sameSet(value, preset.features);
+                    // Add-ons (food photos) are chosen on their own, so a plan button
+                    // keeps whatever add-ons are ticked.
+                    const addons = value.filter((k) => PLAN_ADDONS.includes(k));
+                    const active = sameSet(
+                        value.filter((k) => !PLAN_ADDONS.includes(k)),
+                        preset.features
+                    );
                     return (
                         <Button
                             key={preset.id}
@@ -85,7 +95,7 @@ export function FeatureChecklist({
                             className="rounded-full"
                             onClick={() => {
                                 setNote(null);
-                                onChange([...preset.features]);
+                                onChange([...preset.features, ...addons]);
                             }}
                         >
                             {active && <Check className="h-3.5 w-3.5" />}
@@ -104,7 +114,9 @@ export function FeatureChecklist({
                             Menu editor, tables, QR codes, customer menu, settings. Always included.
                         </p>
                     </div>
-                    <span className="text-sm tabular-nums text-muted-foreground">{price(pricing.basePrice)}</span>
+                    {!hidePrices && (
+                        <span className="text-sm tabular-nums text-muted-foreground">{price(pricing.basePrice)}</span>
+                    )}
                 </div>
 
                 {FEATURE_GROUPS.map((group) => (
@@ -131,9 +143,11 @@ export function FeatureChecklist({
                                             <span className="block text-[11px] text-muted-foreground/80">Needs {needs}</span>
                                         )}
                                     </label>
-                                    <span className="text-sm tabular-nums text-muted-foreground">
-                                        {price(pricing.featurePrices[feature.key])}
-                                    </span>
+                                    {!hidePrices && (
+                                        <span className="text-sm tabular-nums text-muted-foreground">
+                                            {price(pricing.featurePrices[feature.key])}
+                                        </span>
+                                    )}
                                 </div>
                             );
                         })}
@@ -143,10 +157,12 @@ export function FeatureChecklist({
 
             {note && <p className="text-xs text-muted-foreground">{note}</p>}
 
-            <div className="flex items-center justify-between rounded-xl bg-muted px-3 py-2.5">
-                <span className="text-sm font-medium">Monthly price</span>
-                <span className="text-lg font-bold tabular-nums">{price(monthlyPrice(value, pricing))}</span>
-            </div>
+            {!hidePrices && (
+                <div className="flex items-center justify-between rounded-xl bg-muted px-3 py-2.5">
+                    <span className="text-sm font-medium">Monthly price</span>
+                    <span className="text-lg font-bold tabular-nums">{price(monthlyPrice(value, pricing))}</span>
+                </div>
+            )}
         </div>
     );
 }

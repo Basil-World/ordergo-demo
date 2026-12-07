@@ -48,7 +48,11 @@ export async function boardOrders(ctx: QueryCtx, restaurantId: Id<"restaurants">
   return groups.flat().sort(oldestFirst);
 }
 
-// Completed (unpaid) and paid orders created in [from, to), oldest first.
+// A served order goes straight to billing. "completed" is the older step
+// where a waiter closed the order first; such orders are still unpaid.
+export const UNPAID_STATUSES = ["served", "completed"] as const;
+
+// Unpaid and paid orders created in [from, to), oldest first.
 // `to` is exclusive.
 export async function billableOrders(
   ctx: QueryCtx,
@@ -57,14 +61,15 @@ export async function billableOrders(
   to?: number
 ) {
   const groups = await Promise.all(
-    (["completed", "paid"] as const).map((status) => byStatus(ctx, restaurantId, status, from, to).collect())
+    ([...UNPAID_STATUSES, "paid"] as const).map((status) => byStatus(ctx, restaurantId, status, from, to).collect())
   );
   return groups.flat().sort(oldestFirst);
 }
 
 // Orders still waiting to be paid, whenever they were placed.
-export function unpaidOrders(ctx: QueryCtx, restaurantId: Id<"restaurants">) {
-  return byStatus(ctx, restaurantId, "completed").collect();
+export async function unpaidOrders(ctx: QueryCtx, restaurantId: Id<"restaurants">) {
+  const groups = await Promise.all(UNPAID_STATUSES.map((status) => byStatus(ctx, restaurantId, status).collect()));
+  return groups.flat().sort(oldestFirst);
 }
 
 // Orders paid in [from, to).

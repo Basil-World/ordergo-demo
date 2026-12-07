@@ -1,10 +1,10 @@
-// OrderGo service worker. Its only job is to make the app installable and to
+// Taalbe service worker. Its only job is to make the app installable and to
 // show the last loaded page when the device is offline. Everything else
 // (sign-in, Convex, uploads) goes straight to the network.
 //
 // Pages are network-first: a deploy is visible on the next load, never stuck
 // behind an old cached copy. Bump CACHE_NAME to drop old caches.
-const CACHE_NAME = 'ordergo-v2'
+const CACHE_NAME = 'taalbe-v1'
 
 self.addEventListener('install', function () {
   self.skipWaiting()

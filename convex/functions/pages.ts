@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { orderPaymentFields } from "../lib/payments";
+import { orderStockFields } from "../lib/stock";
+import { orderMetaFields } from "../lib/orderMeta";
 import { query } from "../_generated/server";
 import { requireCapability } from "./permissions";
 import { tableValidator } from "./tables";
+import { restaurantFields } from "./restaurants";
 import { addDays, restaurantTimeZone, startOfDay } from "../lib/time";
-import { featureKeyValidator, featuresOf, gstEnabledFor } from "../lib/features";
-import { dashboardWidgetValidator } from "../lib/dashboardWidgets";
+import { featuresOf, gstEnabledFor } from "../lib/features";
 import { billableOrders, boardOrders } from "../lib/orderQueries";
 
 type OrderItem = {
@@ -13,6 +15,10 @@ type OrderItem = {
     quantity: number;
     name: string;
     price: number;
+    // Dish name without its variant/add-ons (customised lines only).
+    baseName?: string;
+    // An add-on ordered without its dish: revenue, but not a dish sold.
+    addonOnly?: boolean;
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -235,12 +241,12 @@ export const getDashboardData = query({
                 for (const item of items) {
                     const existing = itemSales.get(item.itemId);
                     if (existing) {
-                        existing.quantity += item.quantity;
+                        existing.quantity += item.addonOnly ? 0 : item.quantity;
                         existing.revenue += item.price * item.quantity;
                     } else {
                         itemSales.set(item.itemId, {
-                            name: item.name,
-                            quantity: item.quantity,
+                            name: item.baseName ?? item.name,
+                            quantity: item.addonOnly ? 0 : item.quantity,
                             revenue: item.price * item.quantity,
                         });
                     }
@@ -414,37 +420,17 @@ const orderValidator = v.object({
     paidAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
     ...orderPaymentFields,
+    ...orderStockFields,
     offerId: v.optional(v.id("offers")),
     offerTitle: v.optional(v.string()),
     offerDiscount: v.optional(v.number()),
     orderNumber: v.optional(v.number()),
+    ...orderMetaFields,
     tableNumber: v.number(),
     tableLabel: v.string(),
 });
 
-const restaurantValidator = v.object({
-    _id: v.id("restaurants"),
-    _creationTime: v.number(),
-    name: v.string(),
-    address: v.string(),
-    phone: v.optional(v.string()),
-    currency: v.string(),
-    logoStorageId: v.optional(v.id("_storage")),
-    logoUrl: v.optional(v.string()),
-    gstEnabled: v.optional(v.boolean()),
-    gstPercentage: v.optional(v.number()),
-    gstNumber: v.optional(v.string()),
-    ownerEmail: v.optional(v.string()),
-    ownerName: v.optional(v.string()),
-    ownerUsername: v.optional(v.string()),
-    themeColor: v.optional(v.string()),
-    timeZone: v.optional(v.string()),
-    features: v.optional(v.array(featureKeyValidator)),
-    dashboardWidgets: v.optional(v.array(dashboardWidgetValidator)),
-    plan: v.optional(v.union(v.literal("menu"), v.literal("billing"), v.literal("gst"))),
-    showPromoBanners: v.optional(v.boolean()),
-    showItemImages: v.optional(v.boolean()),
-});
+const restaurantValidator = v.object(restaurantFields);
 
 export const getOrdersPageData = query({
     args: { restaurantId: v.id("restaurants") },

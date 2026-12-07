@@ -1,6 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
+import { DEFAULT_SAC, splitGst } from "@/../convex/lib/payments";
 
 interface OrderItem {
   itemId: string;
@@ -23,6 +24,11 @@ interface OrderReceiptProps {
     address: string;
     phone?: string;
     currency: string;
+    // GST as it applies to this cafe (off unless both are set).
+    gstEnabled?: boolean;
+    gstPercentage?: number;
+    gstNumber?: string;
+    sacCode?: string;
   };
   tableNumber: number;
   showPrintButton?: boolean;
@@ -40,10 +46,12 @@ export function OrderReceipt({
   const orderId = order._id.slice(-4).toUpperCase();
   const orderDate = new Date(order.createdAt);
 
-  // Calculate subtotal and GST (assuming 5% GST included in total)
-  const gstRate = 0.05;
-  const subtotal = order.totalAmount / (1 + gstRate);
-  const gstAmount = order.totalAmount - subtotal;
+  // GST is added on top of the item total, split into CGST + SGST.
+  const rate = restaurant.gstEnabled ? restaurant.gstPercentage ?? 0 : 0;
+  const subtotal = order.totalAmount;
+  const gstAmount = Math.round(subtotal * rate) / 100;
+  const { cgst, sgst, halfRate } = splitGst(gstAmount, rate);
+  const total = Math.round((subtotal + gstAmount) * 100) / 100;
 
   const currencySymbol = restaurant.currency === "INR" ? "₹" : "$";
 
@@ -145,14 +153,27 @@ export function OrderReceipt({
             <span>Subtotal</span>
             <span>{currencySymbol}{subtotal.toFixed(2)}</span>
           </div>
-          <div className="flex justify-between mt-1">
-            <span>GST (5%)</span>
-            <span>{currencySymbol}{gstAmount.toFixed(2)}</span>
-          </div>
+          {rate > 0 && (
+            <>
+              <div className="flex justify-between mt-1">
+                <span>CGST @ {halfRate}%</span>
+                <span>{currencySymbol}{cgst.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between mt-1">
+                <span>SGST @ {halfRate}%</span>
+                <span>{currencySymbol}{sgst.toFixed(2)}</span>
+              </div>
+            </>
+          )}
           <div className="flex justify-between mt-2 font-bold" style={{fontSize: '11px'}}>
             <span>TOTAL</span>
-            <span>{currencySymbol}{order.totalAmount.toFixed(2)}</span>
+            <span>{currencySymbol}{total.toFixed(2)}</span>
           </div>
+          {rate > 0 && (
+            <p className="mt-1 text-center">
+              {restaurant.gstNumber ? `GSTIN ${restaurant.gstNumber} · ` : ""}SAC {restaurant.sacCode || DEFAULT_SAC}
+            </p>
+          )}
         </div>
 
         {/* Payment Status */}

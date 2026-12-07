@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Banknote, CreditCard, Loader2, Smartphone, type LucideIcon } from "lucide-react";
 import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
-import { billTotals, PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/../convex/lib/payments";
+import { billTotals, PAYMENT_METHOD_LABELS, splitGst, type PaymentMethod } from "@/../convex/lib/payments";
 import {
   Dialog,
   DialogContent,
@@ -56,12 +56,15 @@ export function PaymentDialog({
   gstPercentage,
   currencySymbol,
   onClose,
+  onPaid,
 }: {
   orders: PayableOrder[];
   initialMethod: PaymentMethod;
   gstPercentage: number;
   currencySymbol: string;
   onClose: () => void;
+  // Called with the bill number once paid (for auto-printing the bill).
+  onPaid?: (billNumber: number) => void;
 }) {
   const payOrders = useMutation(api.functions.orders.payOrders);
   const [method, setMethod] = useState<PaymentMethod>(initialMethod);
@@ -101,6 +104,7 @@ export function PaymentDialog({
       toast.success(`Bill ${billNumber} paid by ${PAYMENT_METHOD_LABELS[method]}`, {
         description: hasReceived && change > 0 ? `Balance ${money(change)}` : undefined,
       });
+      onPaid?.(billNumber);
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment failed");
@@ -194,7 +198,12 @@ export function PaymentDialog({
           <div className="space-y-1 rounded-xl bg-gray-50 p-3 text-sm dark:bg-white/5">
             <Row label="Item total" value={money(itemTotal)} />
             {discount > 0 && <Row label="Discount" value={`-${money(discount)}`} className="text-green-600" />}
-            {gst > 0 && <Row label={`GST (${gstPercentage}%)`} value={money(gst)} />}
+            {gst > 0 && (
+              <>
+                <Row label={`CGST @ ${splitGst(gst, gstPercentage).halfRate}%`} value={money(splitGst(gst, gstPercentage).cgst)} />
+                <Row label={`SGST @ ${splitGst(gst, gstPercentage).halfRate}%`} value={money(splitGst(gst, gstPercentage).sgst)} />
+              </>
+            )}
             {tip > 0 && <Row label="Tip" value={money(tip)} />}
             <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-bold dark:border-white/10">
               <span>To collect</span>

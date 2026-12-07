@@ -14,6 +14,7 @@ import Link from "next/link";
 
 import { BottomNav } from "@/components/bottom-nav";
 import { RoleGate } from "@/components/role-gate";
+import { KotAutoPrinter } from "@/components/printing/kot-auto-printer";
 
 // ... existing imports
 
@@ -61,7 +62,7 @@ function LayoutContent({
         <Ban className="h-12 w-12 text-destructive" />
         <h1 className="text-2xl font-bold">{suspension.name} is switched off</h1>
         <p className="max-w-sm text-muted-foreground">
-          OrderGo is not available for this cafe right now. Contact OrderGo to restore access. Your data is safe.
+          Taalbe is not available for this cafe right now. Contact Taalbe to restore access. Your data is safe.
         </p>
         <Link href="/manage" className="text-sm font-medium text-orange-600 hover:underline">
           Back to your cafes
@@ -100,6 +101,7 @@ function LayoutContent({
           <RoleGate restaurantId={restaurantId}>{children}</RoleGate>
         </div>
         <BottomNav restaurantId={restaurantId} />
+        <KotAutoPrinter restaurantId={restaurantId} />
       </SidebarInset>
     </SidebarProvider>
   );

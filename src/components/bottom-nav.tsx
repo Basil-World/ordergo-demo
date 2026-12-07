@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, ChefHat, Cog, UtensilsCrossed } from "lucide-react";
+import { Home, ChefHat, Cog, Package, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -33,12 +33,13 @@ export function BottomNav({ restaurantId }: BottomNavProps) {
   const isHomeActive = isActive(`/manage/${restaurantId}/dashboard`) || isActive(`/manage/${restaurantId}/analytics`);
   const isStaffActive = isActive(`/manage/${restaurantId}/orders`) || isActive(`/manage/${restaurantId}/kitchen`) || isActive(`/manage/${restaurantId}/billing`) || isActive(`/manage/${restaurantId}/cleaning`) || isActive(`/manage/${restaurantId}/staff`);
   const isMenuActive = isActive(`/manage/${restaurantId}/menu`) || isActive(`/manage/${restaurantId}/offers`);
-  const isSettingsActive = isActive(`/manage/${restaurantId}/qr-codes`) || isActive(`/manage/${restaurantId}/contact`) || isActive(`/manage/${restaurantId}/support`) || isActive(`/manage/${restaurantId}/profile`) || isActive(`/manage/${restaurantId}/settings`);
+  const isSettingsActive = isActive(`/manage/${restaurantId}/qr-codes`) || isActive(`/manage/${restaurantId}/contact`) || isActive(`/manage/${restaurantId}/support`) || isActive(`/manage/${restaurantId}/profile`) || isActive(`/manage/${restaurantId}/settings`) || isActive(`/manage/${restaurantId}/feedback`) || isActive(`/manage/${restaurantId}/printers`);
 
   const navItems = [
     { label: "Home", href: `/manage/${restaurantId}/dashboard`, icon: Home, active: isHomeActive, hidden: !features || !canInShop(role, features, "dashboard") },
     { label: "Cafe", href: opsHref(restaurantId, role, features), icon: ChefHat, active: isStaffActive, hidden: opsPagesFor(role, features).length === 0 },
     { label: "Menu", href: `/manage/${restaurantId}/menu`, icon: UtensilsCrossed, active: isMenuActive, hidden: !features || !canInShop(role, features, "menu") },
+    { label: "Stock", href: `/manage/${restaurantId}/stock`, icon: Package, active: isActive(`/manage/${restaurantId}/stock`), hidden: !features || !canInShop(role, features, "stock") },
     { label: "Settings", href: `/manage/${restaurantId}/settings`, icon: Cog, active: isSettingsActive, hidden: false },
   ].filter((item) => !item.hidden);
 

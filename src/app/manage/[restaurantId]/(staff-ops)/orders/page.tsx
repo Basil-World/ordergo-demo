@@ -6,13 +6,19 @@ import { Id } from "@/../convex/_generated/dataModel";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
-import { Check, ChefHat, History, Loader2, Printer, Undo, X } from "lucide-react";
+import { ArrowRightLeft, Check, ChefHat, History, Loader2, Plus, Printer, Undo, X } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
 import { ExpandableCard } from "@/components/expandable-card";
 import { StaffPanelAction } from "@/components/staff-panel-action";
 import { printOrderReceipt } from "@/lib/print-receipt";
 import { OrderProgress } from "@/components/order-progress";
+import { LineNote, ServiceRequests } from "@/components/service-requests";
+import { KotButton, OrderOriginTags } from "@/components/printing/kot-button";
+import { NewOrderDialog } from "@/components/orders/new-order-dialog";
+import { MoveTableDialog } from "@/components/orders/move-table-dialog";
+import { useShopAccess } from "@/hooks/use-shop-role";
+import { canInShop, hasFeature } from "@/../convex/lib/features";
 
 // One toggle per stage, from taking the order to serving it. History (finished
 // orders) has its own toggle beside the board heading.
@@ -31,6 +37,14 @@ export default function OrdersPage() {
     const params = useParams();
     const restaurantId = params.restaurantId as Id<"restaurants">;
     const [filter, setFilter] = useState<WaiterView>("pending");
+    const [newOrderOpen, setNewOrderOpen] = useState(false);
+    const [moveOpen, setMoveOpen] = useState(false);
+    const access = useShopAccess(restaurantId);
+    const canTakeOrders = !!access && canInShop(access.role, access.features, "takeOrders");
+    const canMoveTables = !!access && canInShop(access.role, access.features, "moveTables");
+    // With billing, a served order goes straight to Billing and closes when
+    // paid. Without it, the waiter closes it here.
+    const waiterCompletes = !!access && !hasFeature(access.features, "billing");
 
     const pageData = useQuery(api.functions.pages.getOrdersPageData, { restaurantId });
     const updateStatus = useMutation(api.functions.orders.updateStatus);
@@ -106,6 +120,30 @@ export default function OrdersPage() {
         <div className="space-y-4 pb-24">
             <h1 className="hidden md:block text-3xl font-bold tracking-tight">Orders</h1>
 
+            <ServiceRequests restaurantId={restaurantId} />
+
+            {(canTakeOrders || canMoveTables) && (
+                <div className="flex items-center gap-2">
+                    {canMoveTables && (
+                        <Button variant="outline" className="gap-2 rounded-full" onClick={() => setMoveOpen(true)}>
+                            <ArrowRightLeft className="h-4 w-4" />
+                            Change / merge table
+                        </Button>
+                    )}
+                    {canTakeOrders && (
+                        <Button
+                            className="ml-auto gap-1.5 rounded-full bg-orange-500 hover:bg-orange-600 text-white"
+                            onClick={() => setNewOrderOpen(true)}
+                        >
+                            <Plus className="h-4 w-4" />
+                            New order
+                        </Button>
+                    )}
+                </div>
+            )}
+            <NewOrderDialog restaurantId={restaurantId} open={newOrderOpen} onOpenChange={setNewOrderOpen} />
+            <MoveTableDialog restaurantId={restaurantId} open={moveOpen} onOpenChange={setMoveOpen} />
+
             <StaffPanelAction>
                 <button
                     type="button"
@@ -175,6 +213,9 @@ export default function OrdersPage() {
                             }
                         >
                                 <OrderProgress status={order.status} className="mb-4" />
+                                <div className="mb-3 empty:hidden">
+                                    <OrderOriginTags order={order} />
+                                </div>
 
                                 {/* Order Items */}
                                 <div className="bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 rounded-xl p-3">
@@ -185,7 +226,10 @@ export default function OrdersPage() {
                                                     <span className="w-5 h-5 rounded-full bg-white dark:bg-white/10 border border-gray-200 dark:border-white/20 text-xs font-medium flex items-center justify-center shrink-0 text-gray-700 dark:text-gray-300">
                                                         {item.quantity}
                                                     </span>
-                                                    <span className="truncate text-gray-700 dark:text-gray-300">{item.name}</span>
+                                                    <span className="min-w-0 text-gray-700 dark:text-gray-300">
+                                                        <span className="block truncate">{item.name}</span>
+                                                        <LineNote note={item.note} />
+                                                    </span>
                                                 </span>
                                                 <span className="text-gray-500 dark:text-gray-400 font-medium shrink-0 ml-2">₹{item.price * item.quantity}</span>
                                             </div>
@@ -242,12 +286,14 @@ export default function OrdersPage() {
                                     )}
                                     {order.status === "served" && (
                                         <>
-                                            <Button
-                                                className="bg-blue-600 hover:bg-blue-700 text-white flex-1 sm:flex-none"
-                                                onClick={() => handleStatusUpdate(order._id, "completed")}
-                                            >
-                                                <Check className="mr-2 h-4 w-4" /> Complete
-                                            </Button>
+                                            {waiterCompletes && (
+                                                <Button
+                                                    className="bg-blue-600 hover:bg-blue-700 text-white flex-1 sm:flex-none"
+                                                    onClick={() => handleStatusUpdate(order._id, "completed")}
+                                                >
+                                                    <Check className="mr-2 h-4 w-4" /> Complete
+                                                </Button>
+                                            )}
                                             <Button
                                                 variant="outline"
                                                 className="gap-2"
@@ -278,6 +324,14 @@ export default function OrdersPage() {
                                                 Undo
                                             </Button>
                                         </div>
+                                    )}
+                                    {["preparing", "ready", "served"].includes(order.status) && (
+                                        <KotButton
+                                            restaurantId={restaurantId}
+                                            order={order}
+                                            tableLabel={order.tableLabel}
+                                            size="default"
+                                        />
                                     )}
                                 </div>
                         </ExpandableCard>

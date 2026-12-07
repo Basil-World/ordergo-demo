@@ -16,21 +16,21 @@ const geistMono = Geist_Mono({
 
 
 export const metadata: Metadata = {
-  title: "OrderGo - Restaurant Management",
+  title: "Taalbe - Restaurant Management",
   description: "Modern restaurant management platform for QR ordering and operations",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "OrderGo",
+    title: "Taalbe",
   },
   formatDetection: {
     telephone: false,
   },
   openGraph: {
     type: "website",
-    siteName: "OrderGo",
-    title: "OrderGo - Restaurant Management",
+    siteName: "Taalbe",
+    title: "Taalbe - Restaurant Management",
     description: "Modern restaurant management platform for QR ordering and operations",
   },
   icons: {
