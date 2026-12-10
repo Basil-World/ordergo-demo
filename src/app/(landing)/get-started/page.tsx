@@ -4,7 +4,7 @@ import { GetStartedForm } from "./GetStartedForm";
 export const metadata: Metadata = {
   title: "Get started - Taalbe",
   description: "Bring your cafe to Taalbe: QR ordering, kitchen display, billing and more.",
-  icons: { icon: "/images/taalbe-logo.png", apple: "/images/taalbe-logo.png" },
+  icons: { icon: "/brand/taalbe-icon.png", apple: "/apple-icon.png" },
 };
 
 export default async function GetStartedPage({

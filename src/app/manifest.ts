@@ -2,11 +2,11 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'taalbe',
-    short_name: 'taalbe',
+    name: 'Taalbe',
+    short_name: 'Taalbe',
     display: 'standalone',
     background_color: '#ffffff',
-    theme_color: '#f2500a',
+    theme_color: '#fc5b01',
     icons: [
       {
         src: '/favicon.ico',

@@ -334,11 +334,11 @@ function QRMenuContent() {
                     <DialogHeader className="items-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                            src="/images/taalbe-logo.png"
-                            alt=""
-                            width={72}
-                            height={72}
-                            className="h-[72px] w-[72px] rounded-[22%] shadow-lg shadow-orange-500/30"
+                            src="/brand/taalbe-wordmark.png"
+                            alt="Taalbe"
+                            width={130}
+                            height={60}
+                            className="h-[60px] w-auto"
                         />
                         <DialogTitle className="sr-only">About taalbe</DialogTitle>
                         <p className="text-center text-sm text-neutral-500">QR ordering for cafés and restaurants</p>

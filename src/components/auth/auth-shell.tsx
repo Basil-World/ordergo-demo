@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
-import { ChefHat } from "lucide-react";
+import { TaalbeIcon } from "@/components/brand/taalbe-logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 // Card shared by every sign-in page, on a plain background.
@@ -27,9 +27,7 @@ export function AuthShell({
             >
                 <Card className="bg-card border-orange-500/20 shadow-xl">
                     <CardHeader className="space-y-4 flex flex-col items-center text-center pb-2">
-                        <div className="w-16 h-16 bg-orange-100 dark:bg-orange-900/20 rounded-full flex items-center justify-center">
-                            <ChefHat className="w-8 h-8 text-orange-600 dark:text-orange-500" />
-                        </div>
+                        <TaalbeIcon size={64} priority className="shadow-lg shadow-orange-500/20 rounded-[22%]" />
                         <div className="space-y-2">
                             <CardTitle className="text-2xl font-bold">{title}</CardTitle>
                             {description && <CardDescription>{description}</CardDescription>}

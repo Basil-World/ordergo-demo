@@ -50,7 +50,7 @@ export const metadata: Metadata = {
   title: "Taalbe - QR menu, ordering and billing for cafés and restaurants",
   description:
     "Customers scan a QR code to see your menu and order from the table. Your kitchen, waiters and cashier work from one live screen, with GST billing and daily reports.",
-  icons: { icon: "/images/taalbe-logo.png", apple: "/images/taalbe-logo.png" },
+  icons: { icon: "/brand/taalbe-icon.png", apple: "/apple-icon.png" },
 };
 
 // Plan prices are edited by super admins; refresh them every few minutes.
@@ -306,7 +306,7 @@ export default async function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-black/5 bg-white/90 shadow-[0_1px_12px_rgba(0,0,0,0.04)] backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/90">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-3 px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr]">
           <Link href="/" aria-label={BRAND_NAME} className="justify-self-start">
-            <BrandLogo size={36} />
+            <BrandLogo size={30} />
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-medium md:flex lg:gap-8">
             {NAV.map((n) => (
@@ -365,9 +365,9 @@ export default async function LandingPage() {
           </div>
           <div className="relative order-1 flex items-center justify-center animate-in fade-in zoom-in-95 duration-1000 md:order-2">
             <div className="absolute size-72 rounded-full bg-(--brand)/15 blur-3xl sm:size-96" />
-            <div className="relative rounded-[2.5rem] dark:bg-[#FBF6F1] dark:p-6">
+            <div className="relative">
               <Image
-                src="/images/taalbe-logo.png"
+                src="/brand/taalbe-icon.png"
                 alt="Taalbe logo"
                 width={512}
                 height={512}
@@ -576,7 +576,7 @@ export default async function LandingPage() {
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm text-muted-foreground sm:flex-row">
           <div className="flex items-center gap-2">
-            <BrandLogo size={30} className="text-foreground" />
+            <BrandLogo size={24} />
             <span>© {new Date().getFullYear()}</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-5">

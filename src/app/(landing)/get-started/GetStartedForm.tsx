@@ -20,7 +20,7 @@ export function GetStartedForm({ planId, previewPublic = false }: { planId?: str
     <div className="min-h-dvh">
       <header className="mx-auto flex max-w-2xl items-center justify-between px-4 pt-5">
         <Link href="/" aria-label="Taalbe">
-          <BrandLogo size={36} />
+          <BrandLogo size={30} />
         </Link>
         <div className="flex items-center gap-2">
           <ModeToggle />

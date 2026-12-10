@@ -116,8 +116,10 @@ export function CafeSplash({
               {tableLabel && <p className="text-sm text-white/80">{tableLabel}</p>}
             </div>
           </div>
-          <p className="absolute bottom-8 text-xs text-white/60 motion-safe:animate-in motion-safe:fade-in motion-safe:delay-500 motion-safe:duration-700 motion-safe:fill-mode-both">
-            Powered by Taalbe
+          <p className="absolute bottom-8 flex items-center gap-1.5 text-xs text-white/70 motion-safe:animate-in motion-safe:fade-in motion-safe:delay-500 motion-safe:duration-700 motion-safe:fill-mode-both">
+            Powered by
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/taalbe-wordmark-white.png" alt="Taalbe" width={39} height={18} className="h-[18px] w-auto opacity-90" />
           </p>
         </>
       )}
