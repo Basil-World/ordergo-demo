@@ -7,11 +7,13 @@ import {
   BarChart3,
   BellRing,
   Check,
+  ChevronDown,
   ChefHat,
   ClipboardList,
   CreditCard,
   Image as ImageIcon,
   Megaphone,
+  MessageCircle,
   Phone,
   Printer,
   Receipt,
@@ -29,11 +31,15 @@ import {
 
 import { api } from "@/../convex/_generated/api";
 import { DEFAULT_PRICING, featureInfo, planPrices, type FeatureKey } from "@/../convex/lib/features";
-import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./components/Reveal";
+import { FeatureCarousel } from "./components/FeatureCarousel";
+import { EmailSignup, Scribble } from "./components/EmailSignup";
+import { FooterPattern } from "./components/FooterDoodles";
+import { FooterLogoReveal } from "./components/FooterLogoReveal";
 import { BRAND_NAME, BRAND_ORANGE, BrandLogo } from "./components/BrandLogo";
+import { TaalbeIcon, TaalbeWordmark } from "@/components/brand/taalbe-logo";
 import {
   CleaningMock,
   DashboardMock,
@@ -77,21 +83,181 @@ function formatPrice(amount: number, currency: string) {
   }
 }
 
-const NAV = [
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how-it-works" },
-  { label: "Roles", href: "#roles" },
+type NavItem = {
+  label: string;
+  href: string;
+  items?: { label: string; text: string; href: string }[];
+};
+
+const NAV: NavItem[] = [
+  {
+    label: "Product",
+    href: "#features",
+    items: [
+      {
+        label: "QR menu",
+        text: "A menu guests open from the table",
+        href: "#feature-menu",
+      },
+      {
+        label: "Ordering & kitchen",
+        text: "Orders straight to the right screen",
+        href: "#feature-ordering",
+      },
+      {
+        label: "Billing & GST",
+        text: "Bills, receipts and GST invoices",
+        href: "#feature-billing",
+      },
+      {
+        label: "Dashboard",
+        text: "Sales, expenses and best sellers",
+        href: "#feature-insights",
+      },
+      {
+        label: "Staff & cleaning",
+        text: "Logins for every role",
+        href: "#feature-team",
+      },
+    ],
+  },
+  {
+    label: "Solutions",
+    href: "#how-it-works",
+    items: [
+      {
+        label: "How it works",
+        text: "Set up in three steps",
+        href: "#how-it-works",
+      },
+      {
+        label: "For every role",
+        text: "Owner, manager, waiter, kitchen and more",
+        href: "#feature-team",
+      },
+    ],
+  },
   { label: "Pricing", href: "#pricing" },
-  { label: "FAQ", href: "#faq" },
+  {
+    label: "Resources",
+    href: "#faq",
+    items: [
+      { label: "FAQ", text: "Answers to common questions", href: "#faq" },
+      {
+        label: "Talk to us",
+        text: "Call or WhatsApp our team",
+        href: `tel:+91${SUPPORT_PHONE}`,
+      },
+    ],
+  },
 ];
 
-const HERO_POINTS = [
-  "QR code menu",
-  "Order from the table",
-  "Kitchen display",
-  "GST billing",
-  "Live dashboard",
-  "Staff logins",
+const FOOTER_COLUMNS: {
+  title: string;
+  links: { label: string; href: string }[];
+}[] = [
+  {
+    title: "Product",
+    links: NAV[0].items!.map(({ label, href }) => ({ label, href })),
+  },
+  {
+    title: "Company",
+    links: [
+      { label: "How it works", href: "#how-it-works" },
+      { label: "For every role", href: "#feature-team" },
+      { label: "Pricing", href: "#pricing" },
+    ],
+  },
+  {
+    title: "Customers",
+    links: [
+      { label: "Log in", href: "/login" },
+      { label: "Get a demo", href: "/get-started" },
+      { label: "Start a new café", href: "/get-started" },
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      { label: "FAQ", href: "#faq" },
+      { label: "Call support", href: `tel:+91${SUPPORT_PHONE}` },
+      { label: "WhatsApp", href: `https://wa.me/91${SUPPORT_PHONE}` },
+    ],
+  },
+];
+
+type IconProps = { className?: string };
+const brandIcon = (path: string) =>
+  function BrandIcon({ className }: IconProps) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden
+        className={className}
+      >
+        <path d={path} />
+      </svg>
+    );
+  };
+
+function InstagramIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden
+      className={className}
+    >
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.4" cy="6.6" r="0.6" fill="currentColor" />
+    </svg>
+  );
+}
+
+// Social profiles in the footer. Replace "#" with the real profile links.
+const SOCIAL_LINKS: {
+  label: string;
+  href: string;
+  icon: React.ComponentType<IconProps>;
+}[] = [
+  { label: "Instagram", href: "#", icon: InstagramIcon },
+  {
+    label: "Facebook",
+    href: "#",
+    icon: brandIcon(
+      "M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z",
+    ),
+  },
+  {
+    label: "LinkedIn",
+    href: "#",
+    icon: brandIcon(
+      "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.064 2.064 0 1 1 0-4.128 2.064 2.064 0 0 1 0 4.128zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z",
+    ),
+  },
+  {
+    label: "YouTube",
+    href: "#",
+    icon: brandIcon(
+      "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z",
+    ),
+  },
+  {
+    label: "X",
+    href: "#",
+    icon: brandIcon(
+      "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z",
+    ),
+  },
+  {
+    label: "WhatsApp",
+    href: `https://wa.me/91${SUPPORT_PHONE}`,
+    icon: MessageCircle,
+  },
 ];
 
 const STEPS = [
@@ -211,14 +377,14 @@ const SHOWCASES: Showcase[] = [
   },
 ];
 
-const ROLES = [
-  { icon: Store, name: "Owner", text: "Every shop you own, every setting, every report. The only one who adds managers." },
-  { icon: UserCog, name: "Manager", text: "Runs one shop: menu, tables, orders, billing, reports and the rest of the team." },
-  { icon: ClipboardList, name: "Waiter", text: "Order board to accept new orders, serve them and close them." },
-  { icon: ChefHat, name: "Kitchen", text: "Kitchen display to start each order and mark it ready." },
-  { icon: Wallet, name: "Cashier", text: "Billing screen to take payment and print the receipt." },
-  { icon: SprayCan, name: "Cleaner", text: "Cleaning board showing which tables need attention." },
-];
+const FEATURE_CTAS: Record<string, { label: string; href: string }> = {
+  menu: { label: "Try the QR menu", href: "/get-started" },
+  ordering: { label: "Start taking orders", href: "/get-started" },
+  billing: { label: "See plans", href: "#pricing" },
+  insights: { label: "See plans", href: "#pricing" },
+  team: { label: "Add your team", href: "/get-started" },
+};
+
 
 const PLAN_COPY: Record<string, { tagline: string; intro: string; popular?: boolean }> = {
   menu: { tagline: "A digital QR menu for your tables", intro: "Includes" },
@@ -267,6 +433,20 @@ function SectionHeading({ eyebrow, title, text }: { eyebrow: string; title: stri
   );
 }
 
+// Large two-line heading: dark first line, orange gradient second line.
+function BigHeading({ lead, accent, text }: { lead: string; accent: string; text?: string }) {
+  return (
+    <div className="mx-auto max-w-3xl text-center">
+      <h2 className="font-(family-name:--font-display) text-4xl font-bold leading-[1.08] tracking-tight sm:text-6xl">
+        {lead}
+        <br />
+        <span className="bg-linear-to-r from-(--brand) to-amber-500 bg-clip-text text-transparent">{accent}</span>
+      </h2>
+      {text && <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">{text}</p>}
+    </div>
+  );
+}
+
 function PillLink({
   href,
   children,
@@ -302,78 +482,119 @@ export default async function LandingPage() {
       style={{ "--brand": BRAND_ORANGE } as React.CSSProperties}
       className="min-h-screen bg-[#FBF6F1] text-foreground dark:bg-background"
     >
-      {/* Header: white bar, apart from the cream page; links centred. */}
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-white/90 shadow-[0_1px_12px_rgba(0,0,0,0.04)] backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/90">
-        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-3 px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr]">
-          <Link href="/" aria-label={BRAND_NAME} className="justify-self-start">
-            <BrandLogo size={30} />
+      {/* Header: logo and nav on the left, Login and Get a Demo on the right. */}
+      <header className="sticky top-0 z-40 border-b border-black/5 bg-white/95 backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/90">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-8 px-4 sm:px-6 lg:px-8">
+          <Link href="/" aria-label={BRAND_NAME} className="shrink-0">
+            <BrandLogo size={32} />
           </Link>
-          <nav className="hidden items-center gap-6 text-sm font-medium md:flex lg:gap-8">
-            {NAV.map((n) => (
-              <a
-                key={n.href}
-                href={n.href}
-                className="whitespace-nowrap text-foreground/70 transition hover:text-foreground"
-              >
-                {n.label}
-              </a>
-            ))}
+          <nav className="hidden items-center gap-1 lg:flex">
+            {NAV.map((n) =>
+              n.items ? (
+                <div key={n.label} className="group relative">
+                  <a
+                    href={n.href}
+                    className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[15px] font-medium text-foreground/85 transition hover:bg-muted hover:text-foreground"
+                  >
+                    {n.label}
+                    <ChevronDown className="size-4 transition group-focus-within:rotate-180 group-hover:rotate-180" />
+                  </a>
+                  <div className="invisible absolute left-0 top-full pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                    <div className="w-72 rounded-2xl border bg-popover p-2 shadow-xl">
+                      {n.items.map((it) => (
+                        <a
+                          key={it.href}
+                          href={it.href}
+                          className="block rounded-xl px-3 py-2.5 transition hover:bg-muted"
+                        >
+                          <span className="block text-sm font-semibold">
+                            {it.label}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {it.text}
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <a
+                  key={n.label}
+                  href={n.href}
+                  className="whitespace-nowrap rounded-full px-3.5 py-2 text-[15px] font-medium text-foreground/85 transition hover:bg-muted hover:text-foreground"
+                >
+                  {n.label}
+                </a>
+              ),
+            )}
           </nav>
-          <div className="flex items-center justify-self-end gap-2">
-            <Button asChild variant="ghost" className="hidden rounded-full sm:inline-flex">
-              <Link href="/login">Log in</Link>
-            </Button>
-            <PillLink href="/get-started" className="h-10 whitespace-nowrap px-5">
-              Get started
-            </PillLink>
+          <div className="ml-auto flex items-center gap-3">
+            <a
+              href={`tel:+91${SUPPORT_PHONE}`}
+              className="hidden items-center gap-2 text-[15px] font-medium text-foreground/85 transition hover:text-foreground xl:flex"
+            >
+              <Phone className="size-5 text-(--brand)" />
+              Contact us
+            </a>
+            <Link
+              href="/login"
+              className="hidden h-11 items-center rounded-full border-[1.5px] border-(--brand) px-6 text-[15px] font-medium text-(--brand) transition hover:bg-(--brand)/5 sm:inline-flex"
+            >
+              Login
+            </Link>
+            <Link
+              href="/get-started"
+              className="inline-flex h-11 items-center whitespace-nowrap rounded-full bg-linear-to-r from-(--brand) to-[#C2410C] px-6 text-[15px] font-semibold text-white shadow-md shadow-(--brand)/25 transition hover:brightness-110"
+            >
+              Get a Demo
+            </Link>
           </div>
         </div>
       </header>
 
       <main className="space-y-6 px-3 pb-6 sm:px-6">
-        {/* Hero: full screen, text on the left and the Taalbe logo on the right */}
+        {/* Hero: dark full-width panel with rounded bottom corners, headline
+            on the left with a hand-drawn circle, email box to get started. */}
         <section
           id="home"
-          className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl scroll-mt-20 items-center gap-10 px-3 py-12 md:grid-cols-[1.15fr_1fr] md:py-0"
+          className="relative -mx-3 scroll-mt-20 overflow-hidden rounded-b-[2.5rem] bg-black text-white sm:-mx-6"
         >
-          <div className="order-2 animate-in fade-in slide-in-from-bottom-4 duration-700 md:order-1">
-            <h1 className="font-(family-name:--font-display) text-5xl font-bold leading-[1.05] tracking-tight lg:text-6xl">
-              Your whole café, run from one QR code
-            </h1>
-            <p className="mt-5 max-w-lg text-lg text-muted-foreground">
-              Guests scan, browse and order from the table. Your waiters, kitchen and cashier work from one live
-              screen, and you see every rupee on the dashboard.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <PillLink href="/get-started">
-                Get started <ArrowRight className="size-4" />
-              </PillLink>
-              <PillLink href="#pricing" variant="outline">
-                See pricing
-              </PillLink>
-            </div>
-            <ul className="mt-8 grid max-w-md grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
-              {HERO_POINTS.map((p) => (
-                <li key={p} className="flex items-center gap-2">
-                  <span className="flex size-5 items-center justify-center rounded-full bg-(--brand)/15 text-(--brand)">
-                    <Check className="size-3" strokeWidth={3} />
-                  </span>
-                  {p}
-                </li>
-              ))}
-            </ul>
+          {/* Café photo on the right, fading to black behind the text. */}
+          <div aria-hidden className="absolute inset-y-0 right-0 w-full lg:w-[68%]">
+            <Image
+              src="/landing/hero-qr-scan.png"
+              alt=""
+              fill
+              priority
+              sizes="(min-width: 1024px) 68vw, 100vw"
+              className="object-cover object-[62%_center]"
+            />
+            <div className="absolute inset-0 bg-linear-to-r from-black via-black/55 to-black/10" />
+            <div className="absolute inset-0 bg-linear-to-t from-black/70 via-transparent to-black/30" />
           </div>
-          <div className="relative order-1 flex items-center justify-center animate-in fade-in zoom-in-95 duration-1000 md:order-2">
-            <div className="absolute size-72 rounded-full bg-(--brand)/15 blur-3xl sm:size-96" />
-            <div className="relative">
-              <Image
-                src="/brand/taalbe-icon.png"
-                alt="Taalbe logo"
-                width={512}
-                height={512}
-                priority
-                className="size-56 sm:size-72 md:size-80 lg:size-[26rem]"
-              />
+          {/* Phones: the text sits over the photo, so darken it more. */}
+          <div aria-hidden className="absolute inset-0 bg-black/45 lg:hidden" />
+
+          <div className="relative mx-auto flex min-h-[calc(100svh-72px)] max-w-7xl items-center px-6 py-16 lg:px-8">
+            <div className="max-w-2xl animate-in fade-in slide-in-from-bottom-4 duration-700">
+              <h1 className="font-(family-name:--font-display) text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
+                Your whole café, one QR away
+              </h1>
+
+              <p className="mt-6 max-w-xl text-lg text-white/85 sm:text-xl">
+                QR ordering, kitchen display and GST billing built for busy cafés and restaurants. Guests order from
+                the table, your team works from one live screen.
+              </p>
+
+              <EmailSignup id="hero-email" className="mt-10" />
+
+              <a
+                href="#pricing"
+                className="mt-8 inline-flex items-center gap-2 pl-5 text-[15px] font-medium text-white/90 transition hover:text-white"
+              >
+                Just a QR menu? See plans from Basic <ArrowRight className="size-4" />
+              </a>
             </div>
           </div>
         </section>
@@ -403,65 +624,24 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        {/* Features */}
-        <section id="features" className="mx-auto max-w-6xl scroll-mt-20 space-y-6">
-          <Reveal className="pb-6">
-            <SectionHeading
-              eyebrow="Features"
-              title="Everything a busy floor needs"
+        {/* Features: one big card at a time, neighbours peeking either side. */}
+        <section id="features" className="scroll-mt-20 py-8">
+          <Reveal className="pb-10">
+            <BigHeading
+              lead="Everything a busy floor needs,"
+              accent="in one place."
               text="Switch on what your café uses today. Add the rest when you grow."
             />
           </Reveal>
-          {SHOWCASES.map((s, i) => (
-            <Reveal key={s.id}>
-              <article className="grid items-center gap-8 overflow-hidden rounded-[2rem] border bg-card px-6 py-10 sm:px-12 lg:grid-cols-2 lg:gap-14">
-                <div className={cn(i % 2 === 1 && "lg:order-2")}>
-                  <p className="text-sm font-semibold uppercase tracking-widest text-(--brand)">{s.eyebrow}</p>
-                  <h3 className="mt-3 font-(family-name:--font-display) text-3xl font-bold tracking-tight sm:text-4xl">
-                    {s.title}
-                  </h3>
-                  <p className="mt-4 text-lg text-muted-foreground">{s.text}</p>
-                  <ul className="mt-6 space-y-3">
-                    {s.points.map((p) => (
-                      <li key={p.text} className="flex items-start gap-3">
-                        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-(--brand)">
-                          <p.icon className="size-4" />
-                        </span>
-                        <span className="pt-0.5">{p.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className={cn("mx-auto w-full max-w-md", i % 2 === 1 && "lg:order-1")}>{s.visual}</div>
-              </article>
-            </Reveal>
-          ))}
-        </section>
-
-        {/* Roles */}
-        <section id="roles" className="mx-auto max-w-6xl scroll-mt-20 py-16">
-          <Reveal>
-            <SectionHeading
-              eyebrow="Roles"
-              title="A screen for every person on shift"
-              text="Each role opens straight to its own page and can only do its own job."
-            />
-          </Reveal>
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {ROLES.map((r, i) => (
-              <Reveal key={r.name} delay={(i % 3) * 100}>
-                <div className="flex h-full gap-4 rounded-3xl border bg-card p-6">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-(--brand)/10 text-(--brand)">
-                    <r.icon className="size-5" />
-                  </span>
-                  <div>
-                    <h3 className="font-semibold">{r.name}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{r.text}</p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          <FeatureCarousel
+            slides={SHOWCASES.map((s) => ({
+              id: s.id,
+              title: s.title,
+              text: s.text,
+              cta: FEATURE_CTAS[s.id] ?? { label: "Get started", href: "/get-started" },
+              visual: s.visual,
+            }))}
+          />
         </section>
 
         {/* Pricing */}
@@ -530,31 +710,6 @@ export default async function LandingPage() {
           </p>
         </section>
 
-        {/* Call to action */}
-        <section className="mx-auto max-w-6xl py-16">
-          <Reveal>
-            <div className="rounded-[2rem] bg-neutral-900 px-6 py-16 text-center text-white sm:px-12 dark:bg-card">
-              <h2 className="mx-auto max-w-2xl font-(family-name:--font-display) text-4xl font-bold tracking-tight sm:text-5xl">
-                Ready to take orders from the table?
-              </h2>
-              <p className="mx-auto mt-4 max-w-xl text-lg text-white/70 dark:text-muted-foreground">
-                Create your account and we will help you get your menu and tables set up.
-              </p>
-              <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <PillLink href="/get-started">
-                  Get started <ArrowRight className="size-4" />
-                </PillLink>
-                <a
-                  href={`tel:${SUPPORT_PHONE}`}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-white/20 px-7 text-sm font-semibold transition hover:bg-white/10 dark:border-border"
-                >
-                  <Phone className="size-4" /> Talk to us
-                </a>
-              </div>
-            </div>
-          </Reveal>
-        </section>
-
         {/* FAQ */}
         <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 pb-16">
           <Reveal>
@@ -573,26 +728,135 @@ export default async function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm text-muted-foreground sm:flex-row">
-          <div className="flex items-center gap-2">
-            <BrandLogo size={24} />
-            <span>© {new Date().getFullYear()}</span>
+      {/* Footer: a white card on an orange band, with the big wordmark below. */}
+      <footer className="relative mt-10 rounded-t-[2.5rem] bg-linear-to-b from-(--brand) to-[#C2410C] px-3 sm:px-6 lg:mt-32">
+        {/* Intro band: "Let's get busy" with Taalbe on an iPhone. It shares the
+            footer's orange; on wide screens the phone rises above the top edge. */}
+        <section className="relative text-white">
+          <div className="mx-auto grid max-w-7xl items-center gap-12 px-3 py-20 sm:px-0 lg:grid-cols-[1.15fr_1fr] lg:py-24">
+            <div>
+              <h2 className="font-(family-name:--font-display) text-5xl font-bold leading-[1.08] tracking-tight sm:text-6xl">
+                Ready to take orders from the <Scribble className="text-white">table?</Scribble>
+              </h2>
+              <p className="mt-6 max-w-xl text-lg text-white/90 sm:text-xl">
+                Create your account and we will help you get your menu and tables set up.
+              </p>
+              <div className="mt-10 flex flex-wrap gap-3">
+                <Link
+                  href="/get-started"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-[15px] font-semibold text-(--brand) shadow-lg shadow-black/15 transition hover:bg-white/90"
+                >
+                  Get started <ArrowRight className="size-4" />
+                </Link>
+                <a
+                  href={`tel:+91${SUPPORT_PHONE}`}
+                  className="inline-flex h-12 items-center gap-2 rounded-full border border-white/50 px-7 text-[15px] font-semibold transition hover:bg-white/10"
+                >
+                  <Phone className="size-4" /> Talk to us
+                </a>
+              </div>
+            </div>
+            <div className="relative flex justify-center lg:-mt-48 lg:justify-end lg:self-start">
+              <MenuPhone className="rotate-[-4deg] drop-shadow-[0_35px_35px_rgba(0,0,0,0.35)] lg:mr-16 lg:origin-top lg:scale-125" />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-5">
-            {NAV.map((n) => (
-              <a key={n.href} href={n.href} className="hover:text-foreground">
-                {n.label}
-              </a>
-            ))}
-            <Link href="/login" className="hover:text-foreground">
-              Log in
+        </section>
+
+        {/* Doodles only around the card; the logo area below stays plain. */}
+        <div className="relative -mx-3 px-3 pt-20 sm:-mx-6 sm:px-6 sm:pt-28">
+          <FooterPattern className="[mask-image:linear-gradient(to_bottom,transparent,black_220px,black_55%,transparent)]" />
+          <div className="relative z-10 mx-auto max-w-6xl rounded-[2rem] bg-white p-8 text-foreground shadow-[0_30px_60px_-20px_rgba(0,0,0,0.35)] sm:p-12 dark:bg-neutral-950">
+            <Link href="/" aria-label={BRAND_NAME} className="inline-block">
+              <TaalbeIcon size={64} className="rounded-2xl" />
             </Link>
-            <a href={`tel:${SUPPORT_PHONE}`} className="flex items-center gap-1.5 hover:text-foreground">
-              <Phone className="size-3.5" /> {SUPPORT_PHONE}
-            </a>
+
+            <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
+              {FOOTER_COLUMNS.map((col) => (
+                <div key={col.title}>
+                  <p className="text-[15px] font-medium">{col.title}</p>
+                  <ul className="mt-4 space-y-3">
+                    {col.links.map((l) => (
+                      <li key={l.label}>
+                        <a
+                          href={l.href}
+                          className="text-[15px] text-muted-foreground transition hover:text-(--brand)"
+                        >
+                          {l.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-12 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+              <p className="font-(family-name:--font-display) text-3xl leading-tight tracking-tight sm:text-4xl">
+                How can we help?
+                <br />
+                Contact us.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={`tel:+91${SUPPORT_PHONE}`}
+                  className="inline-flex h-11 items-center rounded-full border-[1.5px] border-(--brand) px-5 text-[15px] text-(--brand) transition hover:bg-(--brand)/5"
+                >
+                  Contact us
+                </a>
+              </div>
+            </div>
+
+            <div className="mt-10 flex sm:justify-end">
+              <ul
+                className="flex items-center gap-2"
+                aria-label="Taalbe on social media"
+              >
+                {SOCIAL_LINKS.map((sl) => (
+                  <li key={sl.label}>
+                    <a
+                      href={sl.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={sl.label}
+                      title={sl.label}
+                      className="flex size-9 items-center justify-center rounded-lg bg-muted text-foreground/70 transition hover:bg-(--brand) hover:text-white"
+                    >
+                      <sl.icon className="size-4" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="mt-8 flex flex-col gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                © {new Date().getFullYear()} {BRAND_NAME}. Made for cafés and
+                restaurants in India.
+              </p>
+              <div className="flex gap-5">
+                <Link href="/login" className="hover:text-foreground">
+                  Log in
+                </Link>
+                <a href="#home" className="hover:text-foreground">
+                  Back to top
+                </a>
+              </div>
+            </div>
           </div>
         </div>
+
+        <FooterLogoReveal className="flex h-64 items-center justify-center sm:h-80">
+          <div className="flex flex-col items-center gap-4 text-center text-white">
+            <TaalbeWordmark
+              height={96}
+              tone="white"
+              className="h-20 w-auto sm:h-28"
+            />
+            <p className="text-base text-white/85 sm:text-lg">
+              Your whole café, run from one QR code.
+            </p>
+          </div>
+        </FooterLogoReveal>
       </footer>
     </div>
   );

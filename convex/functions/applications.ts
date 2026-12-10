@@ -16,6 +16,7 @@ import { RESTAURANT_THEMES } from "../lib/themes";
 import { rateLimiter } from "../lib/rateLimits";
 import { sendEmail } from "../lib/email";
 import { requireSuperAdmin } from "./permissions";
+import { FSSAI_MESSAGE, FSSAI_PATTERN, GSTIN_MESSAGE, GSTIN_PATTERN, normalizeFssai, normalizeGstin } from "../lib/licences";
 
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SAR"];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,6 +34,8 @@ export const submit = mutation({
     address: v.string(),
     city: v.optional(v.string()),
     phone: v.string(),
+    fssaiNumber: v.string(),
+    gstNumber: v.optional(v.string()),
     currency: v.string(),
     tables: v.optional(v.number()),
     ownerName: v.string(),
@@ -54,6 +57,10 @@ export const submit = mutation({
 
     const phone = text(args.phone, "phone number", 7, 20);
     if (!/^[+\d][\d\s-]{6,19}$/.test(phone)) throw new ConvexError("Enter a valid phone number");
+    const fssaiNumber = normalizeFssai(args.fssaiNumber);
+    if (!FSSAI_PATTERN.test(fssaiNumber)) throw new ConvexError(FSSAI_MESSAGE);
+    const gstNumber = args.gstNumber ? normalizeGstin(args.gstNumber) : "";
+    if (gstNumber && !GSTIN_PATTERN.test(gstNumber)) throw new ConvexError(GSTIN_MESSAGE);
     if (!CURRENCIES.includes(args.currency)) throw new ConvexError("Choose a currency");
     if (args.tables !== undefined && (!Number.isInteger(args.tables) || args.tables < 1 || args.tables > 500)) {
       throw new ConvexError("Number of tables should be between 1 and 500");
@@ -70,6 +77,8 @@ export const submit = mutation({
       address: text(args.address, "address", 5, 300),
       city: args.city?.trim() ? text(args.city, "city", 2, 60) : undefined,
       phone,
+      fssaiNumber,
+      gstNumber: gstNumber || undefined,
       currency: args.currency,
       tables: args.tables,
       ownerName: text(args.ownerName, "your name", 2, 80),
@@ -98,6 +107,8 @@ const applicationValidator = v.object({
   address: v.string(),
   city: v.optional(v.string()),
   phone: v.string(),
+  fssaiNumber: v.optional(v.string()),
+  gstNumber: v.optional(v.string()),
   currency: v.string(),
   tables: v.optional(v.number()),
   ownerName: v.string(),
@@ -165,6 +176,8 @@ export const approve = mutation({
       name: app.name,
       address: app.city ? `${app.address}, ${app.city}` : app.address,
       phone: app.phone,
+      fssaiNumber: app.fssaiNumber,
+      gstNumber: app.gstNumber,
       currency: app.currency,
       ownerEmail: app.ownerEmail,
       ownerName: app.ownerName,

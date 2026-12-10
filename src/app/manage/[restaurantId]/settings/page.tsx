@@ -11,6 +11,7 @@ import {
     Check,
     ChevronDown,
     Crown,
+    FileBadge,
     Image as ImageIcon,
     ChevronRight,
     LifeBuoy,
@@ -40,6 +41,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { FSSAI_MESSAGE, FSSAI_PATTERN, normalizeFssai } from "@/../convex/lib/licences";
 import { ROLE_LABELS, type Capability } from "@/../convex/lib/roles";
 
 const noSubscription = () => () => {};
@@ -179,6 +182,10 @@ export default function SettingsPage() {
                 />
             )}
 
+            {access && canInShop(access.role, access.features, "settings") && (
+                <LicenceSection restaurantId={restaurantId} />
+            )}
+
             <section className="space-y-1">
                 <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Preferences
@@ -211,6 +218,86 @@ export default function SettingsPage() {
 
             <SignOutButton />
         </div>
+    );
+}
+
+// The cafe's FSSAI food licence number, asked at onboarding. Cafes set up
+// before it was asked can add it here; owners and managers can correct it.
+function LicenceSection({ restaurantId }: { restaurantId: Id<"restaurants"> }) {
+    const restaurant = useQuery(api.functions.restaurants.get, { id: restaurantId });
+    const updateSettings = useMutation(api.functions.restaurants.updateSettings);
+    // null = not edited yet: show what is saved.
+    const [draft, setDraft] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+
+    if (restaurant === undefined) return null;
+    const saved = restaurant?.fssaiNumber ?? "";
+    const value = draft ?? saved;
+    const changed = normalizeFssai(value) !== saved;
+
+    const save = async () => {
+        const fssai = normalizeFssai(value);
+        if (!FSSAI_PATTERN.test(fssai)) {
+            setError(FSSAI_MESSAGE);
+            return;
+        }
+        setSaving(true);
+        try {
+            await updateSettings({ restaurantId, fssaiNumber: fssai });
+            setDraft(null);
+            setError(null);
+            toast.success("FSSAI licence number saved");
+        } catch (e) {
+            toast.error(convexErrorText(e, "Could not save the FSSAI number"));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className="space-y-1">
+            <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Licences
+            </h2>
+            <form
+                className="rounded-xl border border-gray-200 p-3 dark:border-white/10"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void save();
+                }}
+            >
+                <label htmlFor="fssai-number" className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+                    <FileBadge className="h-4 w-4 text-muted-foreground" aria-hidden />
+                    FSSAI licence number
+                </label>
+                <div className="mt-2 flex gap-2">
+                    <Input
+                        id="fssai-number"
+                        inputMode="numeric"
+                        placeholder="14-digit number"
+                        maxLength={20}
+                        value={value}
+                        onChange={(e) => {
+                            setDraft(e.target.value);
+                            setError(null);
+                        }}
+                        aria-invalid={!!error}
+                        aria-describedby={error ? "fssai-error" : undefined}
+                    />
+                    <Button type="submit" disabled={!changed || saving}>
+                        {saving ? "Saving..." : "Save"}
+                    </Button>
+                </div>
+                {error ? (
+                    <p id="fssai-error" className="mt-1.5 text-xs text-destructive">
+                        {error}
+                    </p>
+                ) : (
+                    !saved && <p className="mt-1.5 text-xs text-muted-foreground">Not added yet.</p>
+                )}
+            </form>
+        </section>
     );
 }
 

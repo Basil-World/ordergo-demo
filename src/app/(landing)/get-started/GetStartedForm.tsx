@@ -11,7 +11,15 @@ import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { BrandLogo } from "../components/BrandLogo";
 import { isSuperAdminEmail } from "../../../../super-admin";
 
-export function GetStartedForm({ planId, previewPublic = false }: { planId?: string; previewPublic?: boolean }) {
+export function GetStartedForm({
+  planId,
+  previewPublic = false,
+  email,
+}: {
+  planId?: string;
+  previewPublic?: boolean;
+  email?: string;
+}) {
   const currentUser = useCurrentUser();
   // ?view=public lets a super admin see the page as a new cafe does.
   const isAdmin = isSuperAdminEmail(currentUser?.email) && !previewPublic;
@@ -47,6 +55,7 @@ export function GetStartedForm({ planId, previewPublic = false }: { planId?: str
           key="public"
           mode="public"
           planId={planId}
+          email={email}
           title="Bring your cafe to Taalbe"
           subtitle="Tell us about your cafe and what you need in three short steps. We'll review it and set you up."
         />
