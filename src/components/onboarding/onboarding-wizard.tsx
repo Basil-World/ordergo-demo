@@ -16,6 +16,8 @@ import {
     ArrowRight,
     Check,
     CheckCircle2,
+    Copy,
+    RefreshCw,
     Send,
     ChefHat,
     ExternalLink,
@@ -87,7 +89,8 @@ const schema = z.object({
     logoStorageId: z.custom<Id<"_storage">>().optional(),
     ownerName: z.string().trim().min(2, "Enter the owner's name"),
     ownerEmail: z.string().trim().email("Enter a valid email"),
-    // Optional username login for the owner (blank = signs in with email/Google).
+    // Username login for the owner, handed over by the super admin.
+    // Required when a super admin onboards; unused on public requests.
     ownerUsername: z.string().trim(),
     ownerPassword: z.string(),
     // Public requests only.
@@ -152,6 +155,9 @@ function extraIssues(stepId: StepId, v: Values, mode: OnboardingMode): { path: s
     // New cafes must leave a phone number so we can reach them.
     if (stepId === "details" && mode === "public" && !/^[+\d][\d\s-]{6,19}$/.test(v.phone?.trim() ?? "")) {
         issues.push({ path: "phone", message: "Enter a valid phone number" });
+    }
+    if (stepId === "details" && mode !== "public" && !v.ownerUsername) {
+        issues.push({ path: "ownerUsername", message: "Set a username for the owner" });
     }
     if (stepId === "details" && v.ownerUsername) {
         const u = usernameProblem(v.ownerUsername);
@@ -381,6 +387,7 @@ export function OnboardingWizard({
                 name={values.name}
                 ownerEmail={values.ownerEmail}
                 ownerUsername={values.ownerUsername ? normalizeUsername(values.ownerUsername) : null}
+                ownerPassword={values.ownerPassword}
                 results={results}
             />
         );
@@ -592,9 +599,9 @@ export function OnboardingWizard({
                                 {!isPublic && (
                                 <div className="space-y-3 rounded-xl border p-3">
                                     <div>
-                                        <p className="text-sm font-semibold">Owner username login (optional)</p>
+                                        <p className="text-sm font-semibold">Owner login</p>
                                         <p className="text-xs text-muted-foreground">
-                                            Set a username and password to hand over, instead of the owner signing up with their email.
+                                            The owner signs in at /login with this username and password. You will see both again when the cafe is set up, to hand over.
                                         </p>
                                     </div>
                                     <div className="grid gap-4">
@@ -618,13 +625,25 @@ export function OnboardingWizard({
                                             render={({ field }) => (
                                                 <FormItem>
                                                     <FormLabel>Password</FormLabel>
-                                                    <FormControl>
-                                                        <PasswordInput
-                                                            autoComplete="new-password"
-                                                            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
-                                                            {...field}
-                                                        />
-                                                    </FormControl>
+                                                    <div className="flex gap-2">
+                                                        <FormControl>
+                                                            <Input
+                                                                autoComplete="off"
+                                                                autoCapitalize="none"
+                                                                spellCheck={false}
+                                                                placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                                                                {...field}
+                                                            />
+                                                        </FormControl>
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            className="shrink-0 gap-1.5"
+                                                            onClick={() => form.setValue("ownerPassword", generatePassword(), { shouldValidate: true })}
+                                                        >
+                                                            <RefreshCw className="h-4 w-4" /> Generate
+                                                        </Button>
+                                                    </div>
                                                     <FormMessage />
                                                 </FormItem>
                                             )}
@@ -1098,12 +1117,14 @@ function Done({
     name,
     ownerEmail,
     ownerUsername,
+    ownerPassword,
     results,
 }: {
     restaurantId: Id<"restaurants">;
     name: string;
     ownerEmail: string;
     ownerUsername: string | null;
+    ownerPassword: string;
     results: SetupResult[];
 }) {
     const ownerLoginOk = !!ownerUsername && results.some((r) => r.ok && r.label.startsWith("Owner login"));
@@ -1114,8 +1135,8 @@ function Done({
                   title: "Hand over the owner's login",
                   body: (
                       <>
-                          They sign in at <span className="font-medium">/login</span> with the username{" "}
-                          <span className="font-medium">{ownerUsername}</span> and the password you set.
+                          They sign in at <span className="font-medium">/login</span> with the username and
+                          password above. You can set a new password any time from the cafe&apos;s edit page.
                       </>
                   ),
               }
@@ -1154,6 +1175,24 @@ function Done({
                 <h1 className="mt-4 text-3xl font-bold tracking-tight">{name} is set up</h1>
                 <p className="text-muted-foreground">Here is what happens next.</p>
             </div>
+
+            {ownerLoginOk && ownerUsername && (
+                <section className="mt-8 rounded-2xl border-2 border-orange-200 bg-orange-50/60 p-4 dark:border-orange-900 dark:bg-orange-950/30">
+                    <h2 className="font-semibold">Owner login to hand over</h2>
+                    <p className="text-xs text-muted-foreground">
+                        Copy these now: the password is not shown again. Sign in at {typeof window !== "undefined" ? window.location.origin : ""}/login
+                    </p>
+                    <div className="mt-3 space-y-2">
+                        <CredentialRow label="Username" value={ownerUsername} />
+                        <CredentialRow label="Password" value={ownerPassword} />
+                    </div>
+                    <CopyButton
+                        className="mt-3 w-full"
+                        label="Copy both"
+                        text={`${name}\nLogin: ${typeof window !== "undefined" ? window.location.origin : ""}/login\nUsername: ${ownerUsername}\nPassword: ${ownerPassword}`}
+                    />
+                </section>
+            )}
 
             {results.length > 0 && (
                 <section className="mt-8 space-y-2 rounded-2xl border p-4">
@@ -1237,5 +1276,53 @@ function RequestSent({ name, email }: { name: string; email: string }) {
                 </Button>
             </section>
         </div>
+    );
+}
+
+// Easy-to-read random password: no 0/O or 1/l/I to mix up when read aloud.
+function generatePassword(length = 10) {
+    const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint32Array(length);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
+
+function CredentialRow({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="flex items-center gap-2 rounded-xl border bg-background px-3 py-2">
+            <span className="w-20 shrink-0 text-xs text-muted-foreground">{label}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium">{value}</span>
+            <CopyButton text={value} label="Copy" size="sm" />
+        </div>
+    );
+}
+
+function CopyButton({
+    text,
+    label,
+    className,
+    size,
+}: {
+    text: string;
+    label: string;
+    className?: string;
+    size?: "sm";
+}) {
+    const [copied, setCopied] = useState(false);
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            size={size}
+            className={cn("gap-1.5", className)}
+            onClick={async () => {
+                await navigator.clipboard.writeText(text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+            }}
+        >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : label}
+        </Button>
     );
 }

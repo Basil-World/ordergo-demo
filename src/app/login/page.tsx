@@ -107,14 +107,7 @@ function LoginContent() {
         <AuthShell
             title="Welcome to Taalbe"
             description="Sign in to manage your restaurant"
-            footer={
-                <>
-                    First time here?{" "}
-                    <Link href="/signup" className="font-medium text-orange-600 hover:underline">
-                        Create your account
-                    </Link>
-                </>
-            }
+            footer={<>No login yet? Ask Taalbe for your username and password.</>}
         >
             {error && <FormMessage tone="error">{error}</FormMessage>}
             {notice && <FormMessage tone="success">{notice}</FormMessage>}
@@ -137,11 +130,10 @@ function LoginContent() {
 
             <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="space-y-1.5">
-                    <Label htmlFor="email">Email or username</Label>
+                    <Label htmlFor="email">Username</Label>
                     <Input
                         id="email"
                         type="text"
-                        inputMode="email"
                         autoCapitalize="none"
                         autoCorrect="off"
                         spellCheck={false}

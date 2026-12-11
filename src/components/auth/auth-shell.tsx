@@ -66,4 +66,7 @@ export function FormMessage({ tone, children }: { tone: "error" | "success"; chi
 
 export { safeRedirect } from "@/lib/safe-redirect";
 
-export const GOOGLE_SIGN_IN = process.env.NEXT_PUBLIC_GOOGLE_SIGN_IN === "true";
+// Google sign-in is off for now: owners and staff get a username and
+// password from Taalbe. To bring it back, set NEXT_PUBLIC_GOOGLE_SIGN_IN=true
+// and change `false` below to that check.
+export const GOOGLE_SIGN_IN = false as boolean;
