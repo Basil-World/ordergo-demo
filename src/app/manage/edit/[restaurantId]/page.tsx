@@ -12,7 +12,6 @@ import { api } from "@/../convex/_generated/api";
 import { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PasswordInput } from "@/components/ui/password-input";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { BackButton } from "@/components/back-button";
 import { ImageUploadInput } from "@/components/image-upload-input";
@@ -307,17 +306,34 @@ function EditRestaurantForm({
                                             <FormLabel>
                                                 {restaurant.ownerUsername ? "New Owner Password" : "Owner Password"}
                                             </FormLabel>
-                                            <FormControl>
-                                                <PasswordInput
-                                                    autoComplete="new-password"
-                                                    placeholder={
-                                                        restaurant.ownerUsername
-                                                            ? "Leave blank to keep"
-                                                            : `At least ${MIN_PASSWORD_LENGTH} characters`
-                                                    }
-                                                    {...field}
-                                                />
-                                            </FormControl>
+                                            <div className="flex gap-2">
+                                                <FormControl>
+                                                    <Input
+                                                        autoComplete="off"
+                                                        autoCapitalize="none"
+                                                        spellCheck={false}
+                                                        placeholder={
+                                                            restaurant.ownerUsername
+                                                                ? "Leave blank to keep"
+                                                                : `At least ${MIN_PASSWORD_LENGTH} characters`
+                                                        }
+                                                        {...field}
+                                                    />
+                                                </FormControl>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    className="shrink-0"
+                                                    onClick={() => {
+                                                        const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+                                                        const bytes = crypto.getRandomValues(new Uint32Array(10));
+                                                        form.setValue("ownerPassword", Array.from(bytes, (b) => chars[b % chars.length]).join(""), { shouldValidate: true });
+                                                    }}
+                                                >
+                                                    Generate
+                                                </Button>
+                                            </div>
+                                            <FormDescription>Shown in plain text so you can copy it to the owner before saving.</FormDescription>
                                             <FormMessage />
                                         </FormItem>
                                     )}
