@@ -1,7 +1,7 @@
 // Set a super admin's password from the terminal. Internal only: it runs
-// from the Convex CLI or dashboard, never from the site. Also marks the
-// account's email as confirmed (sign-in is refused until it is) and signs
-// that account out everywhere else. Example (PowerShell):
+// from the Convex CLI or dashboard, never from the site. Creates the account
+// if that email has none yet, marks its email as confirmed (sign-in is
+// refused until it is) and signs it out everywhere else. Example (PowerShell):
 //   npx convex run functions/manage/set_super_admin_password:setSuperAdminPassword '{\"email\":\"you@example.com\",\"password\":\"...\"}'
 // Add --prod to change it on the production deployment.
 import { v } from "convex/values";
@@ -21,11 +21,18 @@ export const setSuperAdminPassword = internalAction({
 
     const authCtx = await createAuth(ctx).$context;
     const found = await authCtx.internalAdapter.findUserByEmail(address);
-    if (!found) throw new Error("No account with that email on this deployment.");
-
-    const userId = found.user.id;
-    if (!found.user.emailVerified) {
-      await authCtx.internalAdapter.updateUser(userId, { emailVerified: true });
+    let userId: string;
+    if (found) {
+      userId = found.user.id;
+      if (!found.user.emailVerified) {
+        await authCtx.internalAdapter.updateUser(userId, { emailVerified: true });
+      }
+    } else {
+      const user = await authCtx.internalAdapter.createUser(
+        { email: address, name: "Taalbe Admin", emailVerified: true },
+        { method: "admin" }
+      );
+      userId = user.id;
     }
     const hash = await authCtx.password.hash(password);
     const accounts = await authCtx.internalAdapter.findAccounts(userId);
