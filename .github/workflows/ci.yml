@@ -41,3 +41,31 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  # Vercel's Hobby plan blocks Git deployments when the commit author is not
+  # the Vercel account owner (e.g. a teammate merging a PR). Deploying through
+  # the CLI with the owner's token works on any plan, so every push to main is
+  # deployed here once the checks pass.
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to Vercel (production)
+        id: deploy
+        run: |
+          url=$(npx --yes vercel@latest deploy --prod --yes --token "${{ secrets.VERCEL_TOKEN }}")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"
