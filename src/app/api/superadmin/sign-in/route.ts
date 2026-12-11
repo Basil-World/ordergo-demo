@@ -2,9 +2,9 @@ import { handler } from "@/lib/auth/auth-server";
 import { headersWithClientIp } from "@/lib/auth/client-ip";
 import { isSuperAdminEmail } from "../../../../../super-admin";
 
-// Password-only sign-in for the super admin, used by the /superadmin page.
-// The account's email stays on the server (SUPER_ADMIN_EMAIL); the visitor
-// only types the password. It goes through the normal Better Auth sign-in,
+// Username + password sign-in for the super admin, used by the /superadmin
+// page. The username is SUPER_ADMIN_USERNAME (default "taalbe_admin"); the
+// account's email stays on the server (SUPER_ADMIN_EMAIL). It goes through the normal Better Auth sign-in,
 // so the same rate limits, password hashing and session cookie apply.
 export async function POST(request: Request) {
     const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
@@ -15,14 +15,22 @@ export async function POST(request: Request) {
         );
     }
 
+    let username: unknown;
     let password: unknown;
     try {
-        password = ((await request.json()) as { password?: unknown }).password;
+        ({ username, password } = (await request.json()) as { username?: unknown; password?: unknown });
     } catch {
-        password = undefined;
+        username = password = undefined;
+    }
+    if (typeof username !== "string" || username.trim().length === 0 || username.length > 64) {
+        return Response.json({ error: "Enter the username." }, { status: 400 });
     }
     if (typeof password !== "string" || password.length === 0 || password.length > 256) {
         return Response.json({ error: "Enter the password." }, { status: 400 });
+    }
+    const expected = (process.env.SUPER_ADMIN_USERNAME || "taalbe_admin").trim().toLowerCase();
+    if (username.trim().toLowerCase() !== expected) {
+        return Response.json({ error: "Wrong username or password." }, { status: 401 });
     }
 
     const headers = headersWithClientIp(request.headers);
@@ -49,7 +57,7 @@ export async function POST(request: Request) {
             : signIn.status === 403
               ? "The super admin account's email is not confirmed yet."
               : signIn.status === 401
-                ? "Wrong password."
+                ? "Wrong username or password."
                 : "Sign-in failed. Please try again.";
     return Response.json({ error }, { status: signIn.status === 401 ? 401 : signIn.status, headers: responseHeaders });
 }
