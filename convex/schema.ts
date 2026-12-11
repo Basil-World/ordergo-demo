@@ -92,6 +92,7 @@ export default defineSchema({
     currency: v.string(),
     basePrice: v.number(),
     featurePrices: v.record(v.string(), v.number()),
+    planPrices: v.optional(v.record(v.string(), v.number())),
     updatedAt: v.number(),
     updatedBy: v.optional(v.string()),
   }),

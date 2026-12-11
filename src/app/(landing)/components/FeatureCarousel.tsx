@@ -75,13 +75,13 @@ export function FeatureCarousel({ slides }: { slides: FeatureSlide[] }) {
               aria-hidden={!isActive}
               onClick={isSide ? () => go(i) : undefined}
               className={cn(
-                "absolute left-1/2 top-1/2 h-[580px] w-[min(880px,calc(100vw-2rem))] overflow-hidden rounded-[2rem] border bg-card shadow-[0_30px_70px_-30px_rgba(0,0,0,0.25)] transition-all duration-500 ease-out md:h-[480px]",
+                "absolute left-1/2 top-1/2 h-[580px] w-[min(760px,calc(100vw-3.5rem))] overflow-hidden rounded-[2rem] border bg-card shadow-[0_30px_70px_-30px_rgba(0,0,0,0.25)] transition-all duration-500 ease-out md:h-[480px]",
                 isActive ? "z-20" : "z-10",
-                isSide ? "cursor-pointer max-md:opacity-0 max-md:pointer-events-none" : "",
+                isSide ? "cursor-pointer opacity-55 blur-[3px] hover:opacity-80 hover:blur-[1px] max-md:opacity-0 max-md:pointer-events-none" : "",
                 !isActive && !isSide && "pointer-events-none opacity-0"
               )}
               style={{
-                transform: `translate(-50%, -50%) translateX(${offset * 72}%) scale(${isActive ? 1 : 0.86})`,
+                transform: `translate(-50%, -50%) translateX(${offset * 80}%) scale(${isActive ? 1 : 0.88})`,
               }}
             >
               <div className="grid h-full md:grid-cols-[1fr_1.05fr]">

@@ -174,16 +174,18 @@ export function PricingDialog() {
     const [open, setOpen] = useState(false);
     const [base, setBase] = useState("");
     const [prices, setPrices] = useState<Record<string, string>>({});
+    const [plans, setPlans] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
 
     const startEditing = () => {
         const current = (pricing as Pricing | undefined) ?? DEFAULT_PRICING;
         setBase(String(current.basePrice));
         setPrices(Object.fromEntries(FEATURES.map((f) => [f.key, String(current.featurePrices[f.key])])));
+        setPlans(Object.fromEntries(PRESETS.map((p) => [p.id, String(current.planPrices[p.id] ?? "")])));
     };
 
     const parse = (text: string) => (text.trim() === "" ? NaN : Number(text));
-    const invalid = [base, ...Object.values(prices)].some((t) => {
+    const invalid = [base, ...Object.values(prices), ...Object.values(plans)].some((t) => {
         const n = parse(t);
         return !Number.isFinite(n) || n < 0;
     });
@@ -194,6 +196,7 @@ export function PricingDialog() {
             await updatePricing({
                 basePrice: parse(base),
                 featurePrices: Object.fromEntries(Object.entries(prices).map(([k, t]) => [k, parse(t)])),
+                planPrices: Object.fromEntries(Object.entries(plans).map(([k, t]) => [k, parse(t)])),
             });
             handleSuccess("Prices saved");
             setOpen(false);
@@ -238,13 +241,22 @@ export function PricingDialog() {
             </DialogTrigger>
             <DialogContent className="sm:max-w-125 max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Feature pricing</DialogTitle>
+                    <DialogTitle>Pricing</DialogTitle>
                     <DialogDescription>
-                        Monthly price per cafe. A cafe pays the base price plus each feature it has. Changes apply to
-                        the totals shown from now on.
+                        Monthly price per cafe. A cafe on a plan pays the plan price plus any feature beyond it;
+                        a custom setup pays the base price plus each feature. Changes apply from now on.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Plans</p>
+                    {PRESETS.map((p) =>
+                        field(`price-plan-${p.id}`, p.label, plans[p.id] ?? "", (v) =>
+                            setPlans((s) => ({ ...s, [p.id]: v }))
+                        )
+                    )}
+                    <p className="pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Features
+                    </p>
                     {field("price-base", "Digital menu & QR codes", base, setBase, "Base price, always included")}
                     {FEATURE_GROUPS.map((group) => (
                         <div key={group} className="space-y-2">

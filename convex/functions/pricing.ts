@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import { mutation, query, QueryCtx } from "../_generated/server";
 import { requireSuperAdmin } from "./permissions";
-import { DEFAULT_PRICING, FEATURE_KEYS, planPrices, type FeatureKey, type Pricing } from "../lib/features";
+import { DEFAULT_PRICING, FEATURE_KEYS, PRESETS, planPrices, type FeatureKey, type Pricing } from "../lib/features";
 
 const pricingValidator = v.object({
   currency: v.string(),
   basePrice: v.number(),
   featurePrices: v.record(v.string(), v.number()),
+  planPrices: v.record(v.string(), v.number()),
 });
 
 // Saved prices, with the defaults filling any feature saved before it existed.
@@ -18,7 +19,8 @@ export async function loadPricing(ctx: QueryCtx): Promise<Pricing> {
     const price = saved.featurePrices[key];
     if (typeof price === "number") featurePrices[key] = price;
   }
-  return { currency: saved.currency, basePrice: saved.basePrice, featurePrices };
+  const planPrices = { ...DEFAULT_PRICING.planPrices, ...saved.planPrices };
+  return { currency: saved.currency, basePrice: saved.basePrice, featurePrices, planPrices };
 }
 
 // Monthly prices for cafe features. Super admins only: owners see which
@@ -38,6 +40,7 @@ export const update = mutation({
   args: {
     basePrice: v.number(),
     featurePrices: v.record(v.string(), v.number()),
+    planPrices: v.optional(v.record(v.string(), v.number())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -51,11 +54,19 @@ export const update = mutation({
       featurePrices[key as FeatureKey] = Math.round(price * 100) / 100;
     }
 
+    const planPrices: Record<string, number> = {};
+    for (const [id, price] of Object.entries(args.planPrices ?? {})) {
+      if (!PRESETS.some((p) => p.id === id)) throw new Error(`Unknown plan: ${id}`);
+      if (!validPrice(price)) throw new Error("Prices must be 0 or more");
+      planPrices[id] = Math.round(price * 100) / 100;
+    }
+
     const current = await loadPricing(ctx);
     const next = {
       currency: current.currency,
       basePrice: Math.round(args.basePrice * 100) / 100,
       featurePrices: { ...current.featurePrices, ...featurePrices },
+      planPrices: { ...current.planPrices, ...planPrices },
       updatedAt: Date.now(),
       updatedBy: user.email,
     };

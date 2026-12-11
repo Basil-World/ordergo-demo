@@ -15,7 +15,6 @@ import {
   Megaphone,
   MessageCircle,
   Phone,
-  Printer,
   Receipt,
   ShieldCheck,
   Smartphone,
@@ -25,7 +24,6 @@ import {
   Tag,
   UserCog,
   Users,
-  UtensilsCrossed,
   Wallet,
 } from "lucide-react";
 
@@ -38,16 +36,20 @@ import { FeatureCarousel } from "./components/FeatureCarousel";
 import { EmailSignup, Scribble } from "./components/EmailSignup";
 import { FooterPattern } from "./components/FooterDoodles";
 import { FooterLogoReveal } from "./components/FooterLogoReveal";
+import { ScrollHeader } from "./components/ScrollHeader";
 import { BRAND_NAME, BRAND_ORANGE, BrandLogo } from "./components/BrandLogo";
 import { TaalbeIcon, TaalbeWordmark } from "@/components/brand/taalbe-logo";
 import {
   CleaningMock,
   DashboardMock,
   KitchenTicketMock,
+  MenuEditorPhone,
   MenuPhone,
+  NewOrderPhone,
   OrderBoardMock,
   ReceiptMock,
   TableQrCard,
+  TablesQrPhone,
   TeamMock,
   TrackingPhone,
 } from "./components/Mockups";
@@ -172,7 +174,7 @@ const FOOTER_COLUMNS: {
     title: "Customers",
     links: [
       { label: "Log in", href: "/login" },
-      { label: "Get a demo", href: "/get-started" },
+      { label: "Get a demo", href: "/demo" },
       { label: "Start a new café", href: "/get-started" },
     ],
   },
@@ -262,17 +264,17 @@ const SOCIAL_LINKS: {
 
 const STEPS = [
   {
-    icon: UtensilsCrossed,
+    phone: MenuEditorPhone,
     title: "Add your menu",
     text: "Categories, dishes, prices, veg or non-veg, photos and offers. Change anything later from your phone.",
   },
   {
-    icon: Printer,
+    phone: TablesQrPhone,
     title: "Print table QR codes",
     text: "Every table gets its own QR code. Print them once; menu changes show up without reprinting.",
   },
   {
-    icon: BellRing,
+    phone: NewOrderPhone,
     title: "Take orders live",
     text: "Guests order from their phone. Waiters, kitchen and cashier see each order the moment it is placed.",
   },
@@ -483,7 +485,7 @@ export default async function LandingPage() {
       className="min-h-screen bg-[#FBF6F1] text-foreground dark:bg-background"
     >
       {/* Header: logo and nav on the left, Login and Get a Demo on the right. */}
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-white/95 backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/90">
+      <ScrollHeader className="sticky top-0 z-40 border-b border-transparent transition-[background-color,border-color,box-shadow] duration-300 data-[scrolled=true]:border-black/5 data-[scrolled=true]:bg-white/95 data-[scrolled=true]:shadow-sm data-[scrolled=true]:backdrop-blur-md dark:data-[scrolled=true]:border-white/10 dark:data-[scrolled=true]:bg-neutral-950/90">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-8 px-4 sm:px-6 lg:px-8">
           <Link href="/" aria-label={BRAND_NAME} className="shrink-0">
             <BrandLogo size={32} />
@@ -494,13 +496,13 @@ export default async function LandingPage() {
                 <div key={n.label} className="group relative">
                   <a
                     href={n.href}
-                    className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[15px] font-medium text-foreground/85 transition hover:bg-muted hover:text-foreground"
+                    className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[15px] font-medium text-white/90 transition hover:bg-white/10 hover:text-white group-data-[scrolled=true]/header:text-foreground/85 group-data-[scrolled=true]/header:hover:bg-muted group-data-[scrolled=true]/header:hover:text-foreground"
                   >
                     {n.label}
                     <ChevronDown className="size-4 transition group-focus-within:rotate-180 group-hover:rotate-180" />
                   </a>
                   <div className="invisible absolute left-0 top-full pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                    <div className="w-72 rounded-2xl border bg-popover p-2 shadow-xl">
+                    <div className="w-72 rounded-2xl border bg-popover p-2 text-popover-foreground shadow-xl">
                       {n.items.map((it) => (
                         <a
                           key={it.href}
@@ -522,7 +524,7 @@ export default async function LandingPage() {
                 <a
                   key={n.label}
                   href={n.href}
-                  className="whitespace-nowrap rounded-full px-3.5 py-2 text-[15px] font-medium text-foreground/85 transition hover:bg-muted hover:text-foreground"
+                  className="whitespace-nowrap rounded-full px-3.5 py-2 text-[15px] font-medium text-white/90 transition hover:bg-white/10 hover:text-white group-data-[scrolled=true]/header:text-foreground/85 group-data-[scrolled=true]/header:hover:bg-muted group-data-[scrolled=true]/header:hover:text-foreground"
                 >
                   {n.label}
                 </a>
@@ -532,28 +534,28 @@ export default async function LandingPage() {
           <div className="ml-auto flex items-center gap-3">
             <a
               href={`tel:+91${SUPPORT_PHONE}`}
-              className="hidden items-center gap-2 text-[15px] font-medium text-foreground/85 transition hover:text-foreground xl:flex"
+              className="hidden items-center gap-2 text-[15px] font-medium text-white/90 transition hover:text-white group-data-[scrolled=true]/header:text-foreground/85 group-data-[scrolled=true]/header:hover:text-foreground xl:flex"
             >
               <Phone className="size-5 text-(--brand)" />
               Contact us
             </a>
             <Link
               href="/login"
-              className="hidden h-11 items-center rounded-full border-[1.5px] border-(--brand) px-6 text-[15px] font-medium text-(--brand) transition hover:bg-(--brand)/5 sm:inline-flex"
+              className="hidden h-11 items-center rounded-full border-[1.5px] border-white/70 px-6 text-[15px] font-medium text-white transition hover:bg-white/10 group-data-[scrolled=true]/header:border-(--brand) group-data-[scrolled=true]/header:text-(--brand) group-data-[scrolled=true]/header:hover:bg-(--brand)/5 sm:inline-flex"
             >
               Login
             </Link>
             <Link
-              href="/get-started"
+              href="/demo"
               className="inline-flex h-11 items-center whitespace-nowrap rounded-full bg-linear-to-r from-(--brand) to-[#C2410C] px-6 text-[15px] font-semibold text-white shadow-md shadow-(--brand)/25 transition hover:brightness-110"
             >
               Get a Demo
             </Link>
           </div>
         </div>
-      </header>
+      </ScrollHeader>
 
-      <main className="space-y-6 px-3 pb-6 sm:px-6">
+      <main className="-mt-[73px] space-y-6 px-3 pb-6 sm:px-6">
         {/* Hero: dark full-width panel with rounded bottom corners, headline
             on the left with a hand-drawn circle, email box to get started. */}
         <section
@@ -563,7 +565,7 @@ export default async function LandingPage() {
           {/* Café photo on the right, fading to black behind the text. */}
           <div aria-hidden className="absolute inset-y-0 right-0 w-full lg:w-[68%]">
             <Image
-              src="/landing/hero-qr-scan.png"
+              src="/landing/hero-taalbe-qr.png"
               alt=""
               fill
               priority
@@ -576,7 +578,7 @@ export default async function LandingPage() {
           {/* Phones: the text sits over the photo, so darken it more. */}
           <div aria-hidden className="absolute inset-0 bg-black/45 lg:hidden" />
 
-          <div className="relative mx-auto flex min-h-[calc(100svh-72px)] max-w-7xl items-center px-6 py-16 lg:px-8">
+          <div className="relative mx-auto flex min-h-svh max-w-7xl items-center px-6 pb-16 pt-[136px] lg:px-8">
             <div className="max-w-2xl animate-in fade-in slide-in-from-bottom-4 duration-700">
               <h1 className="font-(family-name:--font-display) text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
                 Your whole café, one QR away
@@ -604,20 +606,20 @@ export default async function LandingPage() {
           <Reveal>
             <SectionHeading eyebrow="How it works" title="Up and running in an afternoon" />
           </Reveal>
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
+          <div className="mt-14 grid gap-12 md:grid-cols-3 md:gap-6">
             {STEPS.map((s, i) => (
               <Reveal key={s.title} delay={i * 120}>
-                <div className="h-full rounded-3xl border bg-card p-7">
-                  <div className="flex items-center justify-between">
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-(--brand)/10 text-(--brand)">
-                      <s.icon className="size-6" />
-                    </span>
-                    <span className="font-(family-name:--font-display) text-5xl font-bold text-muted-foreground/25">
-                      {i + 1}
-                    </span>
+                <div className="flex h-full flex-col items-center text-center">
+                  {/* Phone sits on a soft tinted plate; scaled down to fit three across. */}
+                  <div className="relative flex h-[440px] w-full items-start justify-center overflow-hidden rounded-[2rem] bg-(--brand)/[0.07] pt-8">
+                    <s.phone className="origin-top scale-[0.82]" />
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-[#FBF6F1] to-transparent dark:from-background" />
                   </div>
-                  <h3 className="mt-5 text-xl font-semibold">{s.title}</h3>
-                  <p className="mt-2 text-muted-foreground">{s.text}</p>
+                  <span className="relative z-10 -mt-5 flex size-10 items-center justify-center rounded-full bg-(--brand) text-base font-bold text-white ring-4 ring-[#FBF6F1] dark:ring-background">
+                    {i + 1}
+                  </span>
+                  <h3 className="mt-4 text-xl font-semibold">{s.title}</h3>
+                  <p className="mt-2 max-w-xs text-muted-foreground">{s.text}</p>
                 </div>
               </Reveal>
             ))}
@@ -756,7 +758,7 @@ export default async function LandingPage() {
                 </a>
               </div>
             </div>
-            <div className="relative flex justify-center lg:-mt-48 lg:justify-end lg:self-start">
+            <div className="relative hidden justify-center md:flex lg:-mt-48 lg:justify-end lg:self-start">
               <MenuPhone className="rotate-[-4deg] drop-shadow-[0_35px_35px_rgba(0,0,0,0.35)] lg:mr-16 lg:origin-top lg:scale-125" />
             </div>
           </div>
@@ -828,11 +830,7 @@ export default async function LandingPage() {
               </ul>
             </div>
 
-            <div className="mt-8 flex flex-col gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-              <p>
-                © {new Date().getFullYear()} {BRAND_NAME}. Made for cafés and
-                restaurants in India.
-              </p>
+            <div className="mt-8 flex text-xs text-muted-foreground sm:justify-end">
               <div className="flex gap-5">
                 <Link href="/login" className="hover:text-foreground">
                   Log in
@@ -854,6 +852,9 @@ export default async function LandingPage() {
             />
             <p className="text-base text-white/85 sm:text-lg">
               Your whole café, run from one QR code.
+            </p>
+            <p className="-mt-2.5 text-xs text-white/70">
+              © 2025 {BRAND_NAME}. Made for cafés and restaurants.
             </p>
           </div>
         </FooterLogoReveal>
