@@ -106,7 +106,7 @@ npx convex run --prod functions/manage/migrations:migrateToFeatures
 ## 5. Every release
 
 - Pull requests run lint, typecheck, unit tests and a build (`.github/workflows/ci.yml`).
-- Merging to the branch Vercel deploys from runs `convex deploy` and the build.
+- Every push to `main` (anyone's merge) runs the checks, then the `deploy` job in `ci.yml` deploys to the Vercel project `taalbe` with the Vercel CLI. It needs the repository secrets `VERCEL_TOKEN` (a token of the Vercel account owner), `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. This is needed because Vercel Hobby blocks Git deploys of commits by people outside the Vercel account; `vercel.json` turns off Vercel's own Git deploys of `main` so they do not show as stuck checks.
 - Schema changes must be backwards compatible with the data already in production; Convex refuses a deploy whose schema does not match existing documents.
 
 ## Scripts that change data
