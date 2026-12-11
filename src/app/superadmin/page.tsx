@@ -5,16 +5,18 @@ import { useRouter } from "next/navigation";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell, FormMessage } from "@/components/auth/auth-shell";
 import { authClient } from "@/lib/auth/auth-client";
 import { isSuperAdminEmail } from "../../../super-admin";
 
-// Super admin entry: one password, then straight to the cafe list with
-// super admin controls. The account itself is set on the server
+// Super admin entry: username and password, then straight to the cafe list
+// with super admin controls. The account itself is set on the server
 // (SUPER_ADMIN_EMAIL), see src/app/api/superadmin/sign-in/route.ts.
 export default function SuperAdminPage() {
     const router = useRouter();
+    const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export default function SuperAdminPage() {
             const res = await fetch("/api/superadmin/sign-in", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ password }),
+                body: JSON.stringify({ username, password }),
             });
             const data = (await res.json().catch(() => ({}))) as { error?: string };
             if (!res.ok) {
@@ -71,7 +73,7 @@ export default function SuperAdminPage() {
     };
 
     return (
-        <AuthShell title="Super admin" description="Enter the super admin password to continue.">
+        <AuthShell title="Super admin" description="Sign in with the super admin username and password.">
             {error && <FormMessage tone="error">{error}</FormMessage>}
             {resetSentTo && (
                 <FormMessage tone="success">
@@ -80,17 +82,29 @@ export default function SuperAdminPage() {
             )}
             <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="space-y-1.5">
+                    <Label htmlFor="username">Username</Label>
+                    <Input
+                        id="username"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        autoFocus
+                        required
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                    />
+                </div>
+                <div className="space-y-1.5">
                     <Label htmlFor="password">Password</Label>
                     <PasswordInput
                         id="password"
                         autoComplete="current-password"
-                        autoFocus
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                     />
                 </div>
-                <Button type="submit" className="w-full gap-2" disabled={busy || password.length === 0}>
+                <Button type="submit" className="w-full gap-2" disabled={busy || username.trim().length === 0 || password.length === 0}>
                     {busy ? <LoaderCircle className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                     Continue
                 </Button>

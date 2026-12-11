@@ -23,6 +23,7 @@ import type * as functions_manage_migrations from "../functions/manage/migration
 import type * as functions_manage_reset from "../functions/manage/reset.js";
 import type * as functions_manage_restraunts_foodstory from "../functions/manage/restraunts/foodstory.js";
 import type * as functions_manage_seed_demo from "../functions/manage/seed_demo.js";
+import type * as functions_manage_set_super_admin_password from "../functions/manage/set_super_admin_password.js";
 import type * as functions_menu from "../functions/menu.js";
 import type * as functions_offers from "../functions/offers.js";
 import type * as functions_orders from "../functions/orders.js";
@@ -75,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   "functions/manage/reset": typeof functions_manage_reset;
   "functions/manage/restraunts/foodstory": typeof functions_manage_restraunts_foodstory;
   "functions/manage/seed_demo": typeof functions_manage_seed_demo;
+  "functions/manage/set_super_admin_password": typeof functions_manage_set_super_admin_password;
   "functions/menu": typeof functions_menu;
   "functions/offers": typeof functions_offers;
   "functions/orders": typeof functions_orders;
