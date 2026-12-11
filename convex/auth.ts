@@ -4,11 +4,12 @@ import { components, internal } from "./_generated/api";
 import { DataModel } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { username } from "better-auth/plugins";
 import authConfig from "./auth.config";
 import { isInvitedEmail } from "./functions/permissions";
 import { sendEmail } from "./lib/email";
+import { isSuperAdminEmail } from "../super-admin";
 
 const siteUrl = process.env.SITE_URL!;
 
@@ -49,7 +50,19 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         databaseHooks: {
             user: {
                 create: {
-                    before: async (user) => {
+                    before: async (user, endpoint) => {
+                        // Super admin accounts are made only from the server
+                        // (functions/manage/set_super_admin_password.ts), never
+                        // through sign-up, so their email needs no confirming.
+                        if (isSuperAdminEmail(user.email)) {
+                            if (endpoint) {
+                                throw new APIError("BAD_REQUEST", {
+                                    code: "SUPER_ADMIN_SIGN_UP",
+                                    message: "This account is set up by Taalbe. Sign in on the super admin page instead.",
+                                });
+                            }
+                            return { data: { ...user, email: user.email.trim().toLowerCase(), emailVerified: true } };
+                        }
                         if (!(await canSignUp(ctx, user.email))) {
                             // Not 403: with email verification on, Better Auth
                             // swaps a 403 for a fake "check your email" reply,
@@ -64,6 +77,20 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
                     },
                 },
             },
+        },
+        // Super admins sign in without confirming their email: their accounts
+        // can't be made through sign-up (see above), so the inbox check adds
+        // nothing. The password is still checked as usual.
+        hooks: {
+            before: createAuthMiddleware(async (c) => {
+                if (c.path !== "/sign-in/email") return;
+                const email = typeof c.body?.email === "string" ? c.body.email.trim().toLowerCase() : "";
+                if (!isSuperAdminEmail(email)) return;
+                const found = await c.context.internalAdapter.findUserByEmail(email);
+                if (found && !found.user.emailVerified) {
+                    await c.context.internalAdapter.updateUser(found.user.id, { emailVerified: true });
+                }
+            }),
         },
         baseURL: siteUrl,
         database: authComponent.adapter(ctx),

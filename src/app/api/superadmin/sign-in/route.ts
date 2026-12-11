@@ -51,11 +51,19 @@ export async function POST(request: Request) {
     if (signIn.ok) {
         return Response.json({ ok: true }, { headers: responseHeaders });
     }
+    // A 403 is either an unconfirmed email or a request from a site address
+    // the auth server does not trust (SITE_URL on Convex); tell them apart.
+    const code = ((await signIn.clone().json().catch(() => ({}))) as { code?: string }).code;
+    if (signIn.status === 403 && code !== "EMAIL_NOT_VERIFIED") {
+        console.error("Super admin sign-in refused by the auth server:", code);
+    }
     const error =
         signIn.status === 429
             ? "Too many attempts. Wait a minute and try again."
             : signIn.status === 403
-              ? "The super admin account's email is not confirmed yet."
+              ? code === "EMAIL_NOT_VERIFIED"
+                  ? "The super admin account's email is not confirmed yet."
+                  : `Sign-in was refused by the server (${code ?? "403"}). Check that SITE_URL on Convex matches this site's address.`
               : signIn.status === 401
                 ? "Wrong username or password."
                 : "Sign-in failed. Please try again.";
