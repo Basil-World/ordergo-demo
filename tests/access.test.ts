@@ -11,7 +11,7 @@ describe("isSuperAdminEmail", () => {
 
   it("rejects everyone else, including the old demo account", () => {
     expect(isSuperAdminEmail("someone@example.com")).toBe(false);
-    expect(isSuperAdminEmail("superadmin@ordergo.demo")).toBe(false);
+    expect(isSuperAdminEmail("superadmin@taalbe.demo")).toBe(false);
     expect(isSuperAdminEmail(undefined)).toBe(false);
   });
 });
