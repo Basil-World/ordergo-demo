@@ -1,5 +1,5 @@
 import { handler } from "@/lib/auth/auth-server";
-import { headersWithClientIp } from "@/lib/auth/client-ip";
+import { headersWithClientIp, superAdminHeader } from "@/lib/auth/client-ip";
 import { isSuperAdminEmail } from "../../../../../super-admin";
 
 // Username + password sign-in for the super admin, used by the /superadmin
@@ -35,6 +35,8 @@ export async function POST(request: Request) {
 
     const headers = headersWithClientIp(request.headers);
     headers.set("content-type", "application/json");
+    // Lets this sign-in work from any address the site is served on.
+    if (superAdminHeader) headers.set(superAdminHeader, "1");
     headers.delete("content-length");
     const signIn = await handler.POST(
         new Request(new URL("/api/auth/sign-in/email", request.url), {
