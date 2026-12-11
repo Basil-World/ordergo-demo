@@ -46,6 +46,12 @@ jobs:
   # the Vercel account owner (e.g. a teammate merging a PR). Deploying through
   # the CLI with the owner's token works on any plan, so every push to main is
   # deployed here once the checks pass.
+  #
+  # Needs three repository secrets (Settings > Secrets and variables > Actions):
+  #   VERCEL_TOKEN       - from vercel.com > Account Settings > Tokens
+  #   VERCEL_ORG_ID      - "orgId" in .vercel/project.json after `vercel link`
+  #   VERCEL_PROJECT_ID  - "projectId" in the same file
+  # The Convex backend is NOT deployed here: run `npx convex deploy` yourself.
   deploy:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -60,12 +66,28 @@ jobs:
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      # The Vercel CLI reads the token from this variable, so it never
+      # appears on the command line.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+
+      # Stop early with a clear message instead of Vercel's
+      # "--token is missing a value" when a secret has not been added.
+      - name: Check Vercel secrets
+        run: |
+          missing=""
+          [ -n "$VERCEL_TOKEN" ] || missing="$missing VERCEL_TOKEN"
+          [ -n "$VERCEL_ORG_ID" ] || missing="$missing VERCEL_ORG_ID"
+          [ -n "$VERCEL_PROJECT_ID" ] || missing="$missing VERCEL_PROJECT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secret(s):$missing. Add them under Settings > Secrets and variables > Actions, then re-run this job."
+            exit 1
+          fi
 
       - name: Deploy to Vercel (production)
         id: deploy
         run: |
-          url=$(npx --yes vercel@latest deploy --prod --yes --token "${{ secrets.VERCEL_TOKEN }}")
+          url=$(npx --yes vercel@latest deploy --prod --yes)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"
