@@ -6,6 +6,7 @@ import { adjustStock } from "./stock";
 import { cleanNote, comboPortion, lineName, resolveAddonLine, resolveChoice } from "../lib/itemOptions";
 import { orderMetaFields } from "../lib/orderMeta";
 import { queueKot } from "./kot";
+import { isDemoRestaurant, scheduleDemoOrder } from "./demo";
 import { mutation, query, MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { requireCapability, requireShopMember } from "./permissions";
@@ -344,7 +345,7 @@ export const create = mutation({
     const now = Date.now();
     const orderNumber = await nextOrderNumber(ctx, args.restaurantId, now);
 
-    return await ctx.db.insert("orders", {
+    const orderId = await ctx.db.insert("orders", {
       restaurantId: args.restaurantId,
       tableId: args.tableId,
       items: JSON.stringify(lines),
@@ -358,6 +359,9 @@ export const create = mutation({
       orderNumber,
       stockItems: stockItems.length > 0 ? stockItems : undefined,
     });
+    // The demo cafe's orders move through the kitchen steps on their own.
+    if (isDemoRestaurant(args.restaurantId)) await scheduleDemoOrder(ctx, orderId);
+    return orderId;
   },
 });
 

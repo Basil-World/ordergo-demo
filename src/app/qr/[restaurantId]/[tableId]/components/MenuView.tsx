@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { OfferDots, OfferScroller } from "./OfferScroller";
 import {
   Check,
   ChefHat,
@@ -331,7 +332,7 @@ export function MenuView({
       {/* Top bar offers & combos */}
       {showPromoBanners && !query && offers.length > 0 && (
         <section aria-label="Offers and combos" className="relative z-10 pt-5">
-          <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 snap-x snap-mandatory">
+          <OfferScroller>
             {offers.map((offer) => {
               const isCombo = offer.kind === "combo";
               const comboInCart = isCombo
@@ -350,15 +351,24 @@ export function MenuView({
                 <div
                   key={offer._id}
                   className={cn(
-                    "relative flex shrink-0 snap-center overflow-hidden rounded-3xl p-5",
+                    "relative flex shrink-0 snap-center overflow-hidden rounded-3xl p-5 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)] ring-1",
                     offers.length === 1 ? "w-full" : "w-[86%]",
                     banner
-                      ? "aspect-[12/5] items-center bg-neutral-950 py-4 text-white"
+                      ? "aspect-[12/5] items-center bg-neutral-950 py-4 text-white ring-white/10"
                       : isCombo
-                        ? "min-h-36 items-center bg-orange-600 text-white"
-                        : "min-h-36 items-center border border-orange-200 bg-orange-50 text-neutral-900"
+                        ? "min-h-36 items-center bg-gradient-to-br from-orange-500 to-orange-700 text-white ring-white/15"
+                        : "min-h-36 items-center bg-gradient-to-br from-orange-50 to-orange-100 text-neutral-900 ring-orange-200"
                   )}
                 >
+                  {/* Glossy shine: a soft highlight across the top and a light edge. */}
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute -left-1/4 -top-1/2 z-[5] h-full w-[150%] rotate-[-8deg] bg-gradient-to-b from-white/30 via-white/5 to-transparent"
+                  />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 z-[5] rounded-3xl shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+                  />
                   {banner && (
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -480,11 +490,11 @@ export function MenuView({
                       )}
                     </div>
                   </div>
-
+                  <OfferDots />
                 </div>
               );
             })}
-          </div>
+          </OfferScroller>
         </section>
       )}
 

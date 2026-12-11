@@ -447,16 +447,39 @@ export const DEFAULT_FEATURE_PRICES: Record<FeatureKey, number> = {
   feedback: 99,
 };
 
-export type Pricing = { currency: string; basePrice: number; featurePrices: Record<FeatureKey, number> };
+// Fixed monthly price of each plan (keyed by PRESETS id). A cafe on a plan
+// pays this plus the feature price of anything it has beyond the plan.
+export const DEFAULT_PLAN_PRICES: Record<string, number> = { menu: 499, billing: 1999, all: 2499 };
+
+export type Pricing = {
+  currency: string;
+  basePrice: number;
+  featurePrices: Record<FeatureKey, number>;
+  planPrices: Record<string, number>;
+};
 
 export const DEFAULT_PRICING: Pricing = {
   currency: "INR",
   basePrice: DEFAULT_BASE_PRICE,
   featurePrices: DEFAULT_FEATURE_PRICES,
+  planPrices: DEFAULT_PLAN_PRICES,
 };
 
+// The biggest plan the cafe fully has costs its fixed price, plus extras
+// (like food photos). With no full plan: base price plus each feature.
 export function monthlyPrice(features: readonly FeatureKey[], pricing: Pricing): number {
-  return features.reduce((sum, key) => sum + (pricing.featurePrices[key] ?? 0), pricing.basePrice);
+  let plan: (typeof PRESETS)[number] | null = null;
+  for (const preset of PRESETS) {
+    if (preset.features.every((k) => features.includes(k))) plan = preset;
+  }
+  const planPrice = plan ? pricing.planPrices[plan.id] : undefined;
+  if (!plan || planPrice === undefined) {
+    return features.reduce((sum, key) => sum + (pricing.featurePrices[key] ?? 0), pricing.basePrice);
+  }
+  const covered = withRequirements(plan.features);
+  return features
+    .filter((key) => !covered.includes(key))
+    .reduce((sum, key) => sum + (pricing.featurePrices[key] ?? 0), planPrice);
 }
 
 // The plans with their monthly price, for the public landing page. Only plan

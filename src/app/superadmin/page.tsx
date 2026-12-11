@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { AuthShell, FormMessage } from "@/components/auth/auth-shell";
@@ -19,6 +18,8 @@ export default function SuperAdminPage() {
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [resetBusy, setResetBusy] = useState(false);
+    const [resetSentTo, setResetSentTo] = useState<string | null>(null);
 
     // Already signed in as someone: go on only if it is a super admin.
     useEffect(() => {
@@ -53,9 +54,30 @@ export default function SuperAdminPage() {
         }
     };
 
+    // Emails a reset link to the super admin account (its address stays on
+    // the server, see src/app/api/superadmin/forgot-password/route.ts).
+    const handleForgot = async () => {
+        setResetBusy(true);
+        setError(null);
+        try {
+            const res = await fetch("/api/superadmin/forgot-password", { method: "POST" });
+            const data = (await res.json().catch(() => ({}))) as { error?: string; sentTo?: string };
+            if (!res.ok) setError(data.error ?? "Could not send the reset link. Please try again.");
+            else setResetSentTo(data.sentTo ?? "the super admin's email");
+        } catch {
+            setError("Could not send the reset link. Check your connection and try again.");
+        }
+        setResetBusy(false);
+    };
+
     return (
         <AuthShell title="Super admin" description="Enter the super admin password to continue.">
             {error && <FormMessage tone="error">{error}</FormMessage>}
+            {resetSentTo && (
+                <FormMessage tone="success">
+                    Reset link sent to {resetSentTo}. It works for one hour.
+                </FormMessage>
+            )}
             <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="space-y-1.5">
                     <Label htmlFor="password">Password</Label>
@@ -72,6 +94,15 @@ export default function SuperAdminPage() {
                     {busy ? <LoaderCircle className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                     Continue
                 </Button>
+                <button
+                    type="button"
+                    onClick={handleForgot}
+                    disabled={resetBusy || resetSentTo !== null}
+                    className="mx-auto flex items-center gap-1.5 text-sm font-medium text-orange-600 hover:underline disabled:pointer-events-none disabled:opacity-60"
+                >
+                    {resetBusy && <LoaderCircle className="w-3.5 h-3.5 animate-spin" />}
+                    {resetSentTo ? "Reset link sent" : "Forgot password?"}
+                </button>
             </form>
         </AuthShell>
     );

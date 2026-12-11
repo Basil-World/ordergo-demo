@@ -42,7 +42,7 @@ function Phone({ children, className }: { children: React.ReactNode; className?:
         )}
       >
         <div className="rounded-[2.95rem] bg-black p-[9px]">
-          <div className="relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[2.4rem] bg-background">
+          <div className="relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[2.4rem] bg-background text-foreground">
             {/* Status bar around the Dynamic Island */}
             <div className="relative flex h-11 shrink-0 items-center justify-between pl-7 pr-5 pt-1 text-[11px] font-semibold">
               <span>9:41</span>
@@ -490,5 +490,134 @@ export function CleaningMock({ className }: { className?: string }) {
         ))}
       </div>
     </div>
+  );
+}
+
+// ---- How it works: one phone per step -------------------------------------
+
+// Step 1: the manager adding a dish from their phone.
+export function MenuEditorPhone({ className }: { className?: string }) {
+  return (
+    <Phone className={className}>
+      <div className="space-y-3 px-3 pb-4 text-[11px]">
+        <div>
+          <p className="text-[9px] text-muted-foreground">Menu · Breakfast</p>
+          <p className="text-sm font-semibold">Add a dish</p>
+        </div>
+        <div className="relative h-24 overflow-hidden rounded-xl bg-muted">
+          <Image src={DISHES[0].image} alt="" fill sizes="240px" className="object-cover" />
+          <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] text-white">
+            Change photo
+          </span>
+        </div>
+        {[
+          ["Name", "Masala Dosa"],
+          ["Price", "₹120"],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-xl border bg-card px-2.5 py-1.5">
+            <p className="text-[9px] text-muted-foreground">{label}</p>
+            <p className="font-medium">{value}</p>
+          </div>
+        ))}
+        <div className="flex gap-1.5">
+          <span className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-green-600 py-1.5 font-medium">
+            <VegDot /> Veg
+          </span>
+          <span className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-1.5 text-muted-foreground">
+            <VegDot veg={false} /> Non-veg
+          </span>
+        </div>
+        <div className="flex items-center justify-between rounded-xl border bg-card px-2.5 py-2">
+          <span>Show on menu</span>
+          <span className="flex h-4 w-7 items-center justify-end rounded-full bg-(--brand) p-0.5">
+            <span className="size-3 rounded-full bg-white" />
+          </span>
+        </div>
+        <div className="rounded-xl bg-(--brand) py-2 text-center font-semibold text-white">Save dish</div>
+      </div>
+    </Phone>
+  );
+}
+
+// Step 2: every table with its own QR code, ready to print.
+export function TablesQrPhone({ className }: { className?: string }) {
+  return (
+    <Phone className={className}>
+      <div className="space-y-3 px-3 pb-4 text-[11px]">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-semibold">Tables</p>
+            <p className="text-[9px] text-muted-foreground">6 tables · 6 QR codes</p>
+          </div>
+          <span className="rounded-lg bg-foreground px-2 py-1 text-[9px] font-semibold text-background">Print all</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div
+              key={n}
+              className={cn("rounded-xl border bg-card p-2 text-center", n === 4 && "border-(--brand) ring-1 ring-(--brand)")}
+            >
+              <div className="mx-auto size-14 rounded-md bg-white p-1">
+                <SiteQr className="size-full" />
+              </div>
+              <p className="mt-1 font-semibold">Table {n}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Phone>
+  );
+}
+
+// Step 3: a new order arriving on the waiter's phone.
+export function NewOrderPhone({ className }: { className?: string }) {
+  return (
+    <Phone className={className}>
+      <div className="space-y-3 px-3 pb-4 text-[11px]">
+        <div className="flex items-center gap-2 rounded-2xl bg-foreground p-2.5 text-background shadow-lg">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-(--brand) text-white">
+            <Bell className="size-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-semibold leading-tight">New order · Table 4</p>
+            <p className="truncate text-[9px] opacity-70">Masala Dosa, Cold Coffee · just now</p>
+          </div>
+        </div>
+        <p className="pt-1 text-sm font-semibold">Orders</p>
+        {[
+          { no: 42, table: "Table 4", items: "1 x Masala Dosa, 1 x Cold Coffee", total: 210, state: "new" },
+          { no: 41, table: "Table 2", items: "2 x Tea, 1 x Samosa", total: 110, state: "kitchen" },
+          { no: 40, table: "Table 7", items: "1 x Chicken Biryani", total: 240, state: "ready" },
+        ].map((o) => (
+          <div key={o.no} className={cn("rounded-xl border bg-card p-2.5", o.state === "new" && "border-(--brand)")}>
+            <div className="flex items-center justify-between font-semibold">
+              <span>
+                #{o.no} · {o.table}
+              </span>
+              <span>₹{o.total}</span>
+            </div>
+            <p className="mt-0.5 text-[9px] text-muted-foreground">{o.items}</p>
+            {o.state === "new" ? (
+              <div className="mt-2 grid grid-cols-2 gap-1.5 text-center text-[10px] font-semibold">
+                <span className="rounded-lg border py-1">Decline</span>
+                <span className="rounded-lg bg-(--brand) py-1 text-white">Accept</span>
+              </div>
+            ) : (
+              <span
+                className={cn(
+                  "mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-medium",
+                  o.state === "ready"
+                    ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400"
+                    : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
+                )}
+              >
+                {o.state === "ready" ? <Check className="size-2.5" /> : <ChefHat className="size-2.5" />}
+                {o.state === "ready" ? "Ready to serve" : "In the kitchen"}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </Phone>
   );
 }

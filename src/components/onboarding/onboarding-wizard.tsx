@@ -58,6 +58,7 @@ import {
     visibleDashboardWidgets,
 } from "@/../convex/lib/dashboardWidgets";
 import { DEFAULT_RESTAURANT_THEME, getRestaurantTheme } from "@/../convex/lib/themes";
+import { FSSAI_MESSAGE, FSSAI_PATTERN, GSTIN_MESSAGE, GSTIN_PATTERN, normalizeFssai, normalizeGstin } from "@/../convex/lib/licences";
 import { handleError } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +77,12 @@ const schema = z.object({
     name: z.string().trim().min(2, "Enter the cafe's name"),
     address: z.string().trim().min(5, "Enter the full address"),
     phone: z.string().trim().optional(),
+    fssaiNumber: z
+        .string()
+        .refine((s) => FSSAI_PATTERN.test(normalizeFssai(s)), FSSAI_MESSAGE),
+    gstNumber: z
+        .string()
+        .refine((s) => normalizeGstin(s) === "" || GSTIN_PATTERN.test(normalizeGstin(s)), GSTIN_MESSAGE),
     currency: z.string().min(3, "Choose a currency"),
     logoStorageId: z.custom<Id<"_storage">>().optional(),
     ownerName: z.string().trim().min(2, "Enter the owner's name"),
@@ -107,7 +114,7 @@ type Values = z.infer<typeof schema>;
 
 type StepId = "details" | "look" | "staff" | "review";
 const ALL_STEPS: readonly { id: StepId; title: string; description: string; fields: readonly (keyof Values)[] }[] = [
-    { id: "details", title: "Cafe details", description: "Name, address and owner", fields: ["name", "address", "phone", "currency", "tables", "ownerName", "ownerEmail", "ownerUsername", "ownerPassword"] },
+    { id: "details", title: "Cafe details", description: "Name, address and owner", fields: ["name", "address", "phone", "fssaiNumber", "gstNumber", "currency", "tables", "ownerName", "ownerEmail", "ownerUsername", "ownerPassword"] },
     { id: "look", title: "Look & features", description: "Colour theme and what they get", fields: ["themeColor", "features", "dashboardWidgets"] },
     { id: "staff", title: "Staff", description: "Team logins for the chosen features", fields: ["staff"] },
     { id: "review", title: "Review", description: "Check and create", fields: ["message"] },
@@ -183,10 +190,13 @@ type SetupResult = { label: string; ok: boolean; detail: string };
 export function OnboardingWizard({
     mode,
     planId,
+    email,
     title,
     subtitle,
 }: {
     mode: OnboardingMode;
+    // Owner email typed on the landing page, to prefill.
+    email?: string;
     // A plan picked on the pricing section (?plan=billing).
     planId?: string;
     title: string;
@@ -213,10 +223,12 @@ export function OnboardingWizard({
             name: "",
             address: "",
             phone: "",
+            fssaiNumber: "",
+            gstNumber: "",
             currency: "INR",
             logoStorageId: undefined,
             ownerName: "",
-            ownerEmail: "",
+            ownerEmail: email?.trim() ?? "",
             tables: "",
             message: "",
             themeColor: DEFAULT_RESTAURANT_THEME,
@@ -276,6 +288,8 @@ export function OnboardingWizard({
                 name: v.name,
                 address: v.address,
                 phone: v.phone ?? "",
+                fssaiNumber: normalizeFssai(v.fssaiNumber),
+                gstNumber: normalizeGstin(v.gstNumber) || undefined,
                 currency: v.currency,
                 tables: v.tables ? Number(v.tables) : undefined,
                 ownerName: v.ownerName,
@@ -303,6 +317,8 @@ export function OnboardingWizard({
                 name: v.name.trim(),
                 address: v.address.trim(),
                 phone: v.phone?.trim() || undefined,
+                fssaiNumber: normalizeFssai(v.fssaiNumber),
+                gstNumber: normalizeGstin(v.gstNumber) || undefined,
                 currency: v.currency,
                 logoStorageId: v.logoStorageId,
                 ownerName: v.ownerName.trim(),
@@ -448,6 +464,39 @@ export function OnboardingWizard({
                                         </FormItem>
                                     )}
                                 />
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <FormField
+                                        control={form.control}
+                                        name="fssaiNumber"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>FSSAI licence number</FormLabel>
+                                                <FormControl>
+                                                    <Input inputMode="numeric" placeholder="14-digit number" maxLength={20} {...field} />
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="gstNumber"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>GSTIN (optional)</FormLabel>
+                                                <FormControl>
+                                                    <Input
+                                                        placeholder="e.g. 32ABCDE1234F1Z5"
+                                                        maxLength={20}
+                                                        className="uppercase placeholder:normal-case"
+                                                        {...field}
+                                                    />
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <FormField
                                         control={form.control}
@@ -833,6 +882,8 @@ export function OnboardingWizard({
                                 <ReviewRow label="Cafe" value={values.name} />
                                 <ReviewRow label="Address" value={values.address} />
                                 <ReviewRow label="Phone" value={values.phone || "Not given"} />
+                                <ReviewRow label="FSSAI licence" value={normalizeFssai(values.fssaiNumber)} />
+                                <ReviewRow label="GSTIN" value={normalizeGstin(values.gstNumber) || "Not given"} />
                                 <ReviewRow label="Currency" value={values.currency} />
                                 {isPublic && values.tables && <ReviewRow label="Tables" value={values.tables} />}
                                 <ReviewRow label="Owner" value={`${values.ownerName} · ${values.ownerEmail}`} />

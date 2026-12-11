@@ -122,6 +122,9 @@ function RequestCard({ request }: { request: Request }) {
           {request.tables !== undefined && <span>· {request.tables} tables</span>}
           <span>· {request.currency}</span>
         </p>
+        <p className="text-muted-foreground">
+          FSSAI {request.fssaiNumber ?? "not given"} · GSTIN {request.gstNumber ?? "not given"}
+        </p>
       </div>
 
       {request.message && (

@@ -15,6 +15,9 @@ export default defineSchema({
     address: v.string(),
     city: v.optional(v.string()),
     phone: v.string(),
+    // Required on new requests; optional only for requests sent before it was asked.
+    fssaiNumber: v.optional(v.string()),
+    gstNumber: v.optional(v.string()),
     currency: v.string(),
     tables: v.optional(v.number()),
     ownerName: v.string(),
@@ -42,6 +45,8 @@ export default defineSchema({
     gstEnabled: v.optional(v.boolean()),
     gstPercentage: v.optional(v.number()),
     gstNumber: v.optional(v.string()),
+    // FSSAI food licence number, asked at onboarding (unset on older cafes).
+    fssaiNumber: v.optional(v.string()),
     // SAC code for restaurant service on GST bills; default 996331.
     sacCode: v.optional(v.string()),
     ownerEmail: v.optional(v.string()),
@@ -87,6 +92,7 @@ export default defineSchema({
     currency: v.string(),
     basePrice: v.number(),
     featurePrices: v.record(v.string(), v.number()),
+    planPrices: v.optional(v.record(v.string(), v.number())),
     updatedAt: v.number(),
     updatedBy: v.optional(v.string()),
   }),

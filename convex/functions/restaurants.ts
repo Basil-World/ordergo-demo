@@ -5,6 +5,7 @@ import { getAccess, getUser, getAccessRole, isSuperAdmin, requireCapability, req
 import { accessRoleValidator } from "./staff";
 import { featureKeyValidator, featuresOf, gstEnabledFor, hasFeature, withRequirements } from "../lib/features";
 import { dashboardWidgetValidator, normalizeDashboardWidgets } from "../lib/dashboardWidgets";
+import { FSSAI_MESSAGE, FSSAI_PATTERN, GSTIN_MESSAGE, GSTIN_PATTERN, normalizeFssai, normalizeGstin } from "../lib/licences";
 
 // Every field of a restaurant as sent to staff screens. Shared with pages.ts
 // so a new restaurant field only needs adding here (and in the schema).
@@ -20,6 +21,7 @@ export const restaurantFields = {
   gstEnabled: v.optional(v.boolean()),
   gstPercentage: v.optional(v.number()),
   gstNumber: v.optional(v.string()),
+  fssaiNumber: v.optional(v.string()),
   sacCode: v.optional(v.string()),
   ownerEmail: v.optional(v.string()),
   ownerName: v.optional(v.string()),
@@ -63,6 +65,8 @@ export const create = mutation({
     address: v.string(),
     phone: v.optional(v.string()),
     currency: v.string(),
+    fssaiNumber: v.string(),
+    gstNumber: v.optional(v.string()),
     ownerEmail: v.string(),
     ownerName: v.string(),
     logoStorageId: v.optional(v.id("_storage")),
@@ -73,8 +77,14 @@ export const create = mutation({
   returns: v.id("restaurants"),
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
+    const fssaiNumber = normalizeFssai(args.fssaiNumber);
+    if (!FSSAI_PATTERN.test(fssaiNumber)) throw new ConvexError(FSSAI_MESSAGE);
+    const gstNumber = args.gstNumber ? normalizeGstin(args.gstNumber) : "";
+    if (gstNumber && !GSTIN_PATTERN.test(gstNumber)) throw new ConvexError(GSTIN_MESSAGE);
 
     return await ctx.db.insert("restaurants", {
+      fssaiNumber,
+      gstNumber: gstNumber || undefined,
       features: withRequirements(args.features),
       dashboardWidgets: args.dashboardWidgets ? normalizeDashboardWidgets(args.dashboardWidgets) : undefined,
       name: args.name,
@@ -330,12 +340,15 @@ export const updateSettings = mutation({
     gstNumber: v.optional(v.string()),
     // SAC code for restaurant service on GST bills (default 996331).
     sacCode: v.optional(v.string()),
+    fssaiNumber: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { features } = await requireCapability(ctx, args.restaurantId, "settings");
 
-    const { restaurantId, gstEnabled, gstPercentage, gstNumber, sacCode, ...updates } = args;
+    const { restaurantId, gstEnabled, gstPercentage, gstNumber, sacCode, fssaiNumber, ...updates } = args;
+    const fssai = fssaiNumber !== undefined ? normalizeFssai(fssaiNumber) : undefined;
+    if (fssai !== undefined && !FSSAI_PATTERN.test(fssai)) throw new ConvexError(FSSAI_MESSAGE);
     if (gstPercentage !== undefined && (!Number.isFinite(gstPercentage) || gstPercentage < 0 || gstPercentage > 28)) {
       throw new ConvexError("GST rate must be between 0 and 28%");
     }
@@ -346,7 +359,11 @@ export const updateSettings = mutation({
     const gstUpdates = hasFeature(features, "gst")
       ? { gstEnabled, gstPercentage, gstNumber, ...(sacCode !== undefined ? { sacCode: sac || undefined } : {}) }
       : {};
-    await ctx.db.patch(restaurantId, { ...updates, ...gstUpdates });
+    await ctx.db.patch(restaurantId, {
+      ...updates,
+      ...gstUpdates,
+      ...(fssai !== undefined ? { fssaiNumber: fssai } : {}),
+    });
     return null;
   },
 });

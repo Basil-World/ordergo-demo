@@ -58,7 +58,7 @@ export default function AdminDashboard() {
                     <div>
                         <div className="flex items-center gap-3">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src="/icon0.svg" alt="Taalbe" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl" />
+                            <img src="/brand/taalbe-icon.png" alt="Taalbe" width={44} height={44} className="h-11 w-11 shrink-0" />
                             <h1 className="min-w-0 flex-1 truncate text-3xl font-bold tracking-tight">Dashboard</h1>
                             <ProfileMenu roleLabel={isSuperAdminUser ? ROLE_LABELS.super_admin : null} />
                         </div>

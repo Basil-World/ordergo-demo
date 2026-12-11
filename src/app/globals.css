@@ -136,3 +136,21 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Landing hero: the orange circle draws itself around the headline. */
+.hero-scribble {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hero-scribble-draw 1.1s 0.5s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+@keyframes hero-scribble-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-scribble {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
