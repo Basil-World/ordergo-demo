@@ -43,6 +43,13 @@ const clientIpHeader =
         ? `x-taalbe-client-ip-${authProxySecret.toLowerCase()}`
         : null;
 
+// The /superadmin sign-in route (Next.js) marks its requests with this
+// header, whose name contains AUTH_PROXY_SECRET, so the super admin can sign
+// in from any address the site is served on (preview links, a new domain).
+// Only that one request skips the site-address check; username and password
+// are still checked.
+const superAdminHeader = clientIpHeader ? `x-taalbe-superadmin-${authProxySecret!.toLowerCase()}` : null;
+
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
 async function canSignUp(ctx: GenericCtx<DataModel>, email: string) {
@@ -101,7 +108,18 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
             }),
         },
         baseURL: siteUrl,
-        trustedOrigins,
+        trustedOrigins: async (request) => {
+            const origin = request?.headers.get("origin");
+            if (
+                origin &&
+                superAdminHeader &&
+                request?.headers.get(superAdminHeader) === "1" &&
+                new URL(request.url).pathname.endsWith("/sign-in/email")
+            ) {
+                return [...trustedOrigins, origin];
+            }
+            return trustedOrigins;
+        },
         database: authComponent.adapter(ctx),
         session: {
             expiresIn: 60 * 60 * 24 * 7, // 7 days
